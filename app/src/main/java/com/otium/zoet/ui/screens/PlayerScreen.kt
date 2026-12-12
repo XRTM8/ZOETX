@@ -75,6 +75,7 @@ import androidx.media3.common.AudioAttributes
 import androidx.media3.common.C
 import androidx.media3.common.MediaItem
 import androidx.media3.common.MimeTypes
+import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.datasource.DefaultHttpDataSource
@@ -127,6 +128,7 @@ fun PlayerScreen(
     var nextOverlayDismissed by remember(title) { mutableStateOf(false) }
     var resizeModeIndex by remember { mutableIntStateOf(0) }
     var audioBoostEnabled by remember { mutableStateOf(false) }
+    var playbackFailed by remember(streams) { mutableStateOf(false) }
     var gestureHint by remember { mutableStateOf<String?>(null) }
 
     val resizeModes = listOf(
@@ -208,11 +210,29 @@ fun PlayerScreen(
             .build()
     }
 
-    DisposableEffect(exoPlayer, hasNextEpisode) {
+    LaunchedEffect(exoPlayer) {
+        while (true) {
+            delay(10_000)
+            if (exoPlayer.isPlaying) {
+                onSavePosition(exoPlayer.currentPosition, exoPlayer.duration.coerceAtLeast(0L))
+            }
+        }
+    }
+
+    DisposableEffect(exoPlayer, hasNextEpisode, streams) {
         val listener = object : Player.Listener {
             override fun onPlaybackStateChanged(playbackState: Int) {
                 if (playbackState == Player.STATE_ENDED && hasNextEpisode) {
                     onNextEpisode()
+                }
+            }
+
+            override fun onPlayerError(error: PlaybackException) {
+                if (selectedIndex + 1 < streams.size) {
+                    selectedIndex += 1
+                    gestureHint = "تبديل تلقائي إلى ${streams[selectedIndex].label}"
+                } else {
+                    playbackFailed = true
                 }
             }
         }
@@ -459,14 +479,17 @@ fun PlayerScreen(
 
         if (isLoading) {
             CircularProgressIndicator(modifier = Modifier.align(Alignment.Center))
-        } else if (error != null && streams.isEmpty()) {
+        } else if ((error != null && streams.isEmpty()) || playbackFailed) {
             Column(
                 modifier = Modifier.align(Alignment.Center),
                 horizontalAlignment = Alignment.CenterHorizontally
             ) {
-                Text(text = error, color = Color.White)
+                Text(text = error ?: "تعذر تشغيل الفيديو", color = Color.White)
                 Spacer(modifier = Modifier.height(12.dp))
-                Button(onClick = onRetry) {
+                Button(onClick = {
+                    playbackFailed = false
+                    onRetry()
+                }) {
                     Text("إعادة المحاولة")
                 }
             }

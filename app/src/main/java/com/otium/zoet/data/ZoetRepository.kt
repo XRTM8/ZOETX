@@ -77,7 +77,7 @@ class ZoetRepository {
             }
         }
 
-    private fun parseCataloguePage(raw: String, defaultKind: String, requestedPage: Int): CataloguePage {
+    internal fun parseCataloguePage(raw: String, defaultKind: String, requestedPage: Int): CataloguePage {
         val root = json.parseToJsonElement(raw).jsonObject
         val err = root["error"]?.jsonPrimitive?.contentOrNull?.trim()
         if (!err.isNullOrEmpty()) error(err)
@@ -114,7 +114,7 @@ class ZoetRepository {
         return CataloguePage(items = items, page = page, hasNext = hasNext, nextPage = nextPage)
     }
 
-    private fun parseDetail(raw: String): DetailData {
+    internal fun parseDetail(raw: String): DetailData {
         val root = json.parseToJsonElement(raw).jsonObject
         val err = root["error"]?.jsonPrimitive?.contentOrNull?.trim()
         if (!err.isNullOrEmpty()) error(err)

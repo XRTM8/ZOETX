@@ -7,9 +7,10 @@ import coil.imageLoader
 import coil.request.ImageRequest
 import com.otium.zoet.data.CatalogueItem
 import com.otium.zoet.data.DetailData
-import com.otium.zoet.data.EpisodeMedia
 import com.otium.zoet.data.HistoryEntry
 import com.otium.zoet.data.LocalStore
+import com.otium.zoet.data.StreamSource
+import com.otium.zoet.data.SubtitleTrack
 import com.otium.zoet.data.ZoetRepository
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -44,6 +45,19 @@ data class DetailUiState(
     val error: String? = null
 )
 
+data class PlayerUiState(
+    val isActive: Boolean = false,
+    val item: CatalogueItem? = null,
+    val title: String = "",
+    val episodeNumber: Int = 0,
+    val episodeTitle: String = "",
+    val episodeUrl: String = "",
+    val streams: List<StreamSource> = emptyList(),
+    val subtitles: List<SubtitleTrack> = emptyList(),
+    val isLoading: Boolean = false,
+    val error: String? = null
+)
+
 class ZoetViewModel(application: Application) : AndroidViewModel(application) {
     private val repo = ZoetRepository()
     private val store = LocalStore(application)
@@ -72,9 +86,13 @@ class ZoetViewModel(application: Application) : AndroidViewModel(application) {
     private val _detailState = MutableStateFlow(DetailUiState())
     val detailState: StateFlow<DetailUiState> = _detailState.asStateFlow()
 
+    private val _playerState = MutableStateFlow(PlayerUiState())
+    val playerState: StateFlow<PlayerUiState> = _playerState.asStateFlow()
+
     private var homeJob: Job? = null
     private var searchJob: Job? = null
     private var detailJob: Job? = null
+    private var playJob: Job? = null
     private val cachedHome = mutableMapOf<String, HomeUiState>()
 
     init {
@@ -197,8 +215,61 @@ class ZoetViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
-    suspend fun resolveMedia(url: String): Result<EpisodeMedia> {
-        return repo.fetchEpisodeMedia(url)
+    fun startPlayback(
+        item: CatalogueItem,
+        targetUrl: String,
+        title: String,
+        epNum: Int = 0,
+        epTitle: String = "",
+        preloadedStreams: List<StreamSource> = emptyList(),
+        preloadedSubtitles: List<SubtitleTrack> = emptyList()
+    ) {
+        playJob?.cancel()
+        if (preloadedStreams.isNotEmpty()) {
+            _playerState.value = PlayerUiState(
+                isActive = true,
+                item = item,
+                title = title,
+                episodeNumber = epNum,
+                episodeTitle = epTitle,
+                episodeUrl = targetUrl,
+                streams = preloadedStreams,
+                subtitles = preloadedSubtitles,
+                isLoading = false
+            )
+            return
+        }
+        _playerState.value = PlayerUiState(
+            isActive = true,
+            item = item,
+            title = title,
+            episodeNumber = epNum,
+            episodeTitle = epTitle,
+            episodeUrl = targetUrl,
+            isLoading = true
+        )
+        playJob = viewModelScope.launch {
+            repo.fetchEpisodeMedia(targetUrl)
+                .onSuccess { media ->
+                    _playerState.value = _playerState.value.copy(
+                        streams = media.streams,
+                        subtitles = media.subtitles,
+                        isLoading = false,
+                        error = if (media.streams.isEmpty()) "لا توجد مصادر متاحة" else null
+                    )
+                }
+                .onFailure { err ->
+                    _playerState.value = _playerState.value.copy(
+                        isLoading = false,
+                        error = err.message ?: "تعذر تشغيل الفيديو"
+                    )
+                }
+        }
+    }
+
+    fun closePlayer() {
+        playJob?.cancel()
+        _playerState.value = PlayerUiState()
     }
 
     fun toggleFavourite(item: CatalogueItem) {

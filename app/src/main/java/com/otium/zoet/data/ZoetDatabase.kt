@@ -1,0 +1,170 @@
+package com.otium.zoet.data
+
+import android.content.ContentValues
+import android.content.Context
+import android.database.sqlite.SQLiteDatabase
+import android.database.sqlite.SQLiteOpenHelper
+
+class ZoetDatabase(context: Context) : SQLiteOpenHelper(context, "zoet.db", null, 1) {
+
+    override fun onCreate(db: SQLiteDatabase) {
+        db.execSQL(
+            """
+            CREATE TABLE IF NOT EXISTS favourites (
+                url TEXT PRIMARY KEY,
+                id TEXT NOT NULL,
+                title TEXT NOT NULL,
+                poster TEXT NOT NULL,
+                source TEXT NOT NULL,
+                kind TEXT NOT NULL,
+                year TEXT NOT NULL,
+                added_at INTEGER NOT NULL
+            )
+            """.trimIndent()
+        )
+        db.execSQL(
+            """
+            CREATE TABLE IF NOT EXISTS history (
+                url TEXT PRIMARY KEY,
+                id TEXT NOT NULL,
+                title TEXT NOT NULL,
+                poster TEXT NOT NULL,
+                kind TEXT NOT NULL,
+                episode_number INTEGER NOT NULL,
+                episode_title TEXT NOT NULL,
+                episode_url TEXT NOT NULL,
+                position_ms INTEGER NOT NULL,
+                duration_ms INTEGER NOT NULL,
+                updated_at INTEGER NOT NULL
+            )
+            """.trimIndent()
+        )
+        db.execSQL(
+            """
+            CREATE TABLE IF NOT EXISTS episode_progress (
+                episode_url TEXT PRIMARY KEY,
+                ratio REAL NOT NULL
+            )
+            """.trimIndent()
+        )
+    }
+
+    override fun onUpgrade(db: SQLiteDatabase, oldVersion: Int, newVersion: Int) = Unit
+
+    fun getFavourites(): List<CatalogueItem> {
+        val list = mutableListOf<CatalogueItem>()
+        readableDatabase.rawQuery(
+            "SELECT url, id, title, poster, source, kind, year FROM favourites ORDER BY added_at DESC",
+            null
+        ).use { c ->
+            while (c.moveToNext()) {
+                list.add(
+                    CatalogueItem(
+                        url = c.getString(0),
+                        id = c.getString(1),
+                        title = c.getString(2),
+                        poster = c.getString(3),
+                        source = c.getString(4),
+                        kind = c.getString(5),
+                        year = c.getString(6)
+                    )
+                )
+            }
+        }
+        return list
+    }
+
+    fun toggleFavourite(item: CatalogueItem) {
+        val db = writableDatabase
+        val exists = db.rawQuery("SELECT 1 FROM favourites WHERE url = ?", arrayOf(item.url)).use { it.moveToFirst() }
+        if (exists) {
+            db.delete("favourites", "url = ?", arrayOf(item.url))
+        } else {
+            val cv = ContentValues().apply {
+                put("url", item.url)
+                put("id", item.id)
+                put("title", item.title)
+                put("poster", item.poster)
+                put("source", item.source)
+                put("kind", item.kind)
+                put("year", item.year)
+                put("added_at", System.currentTimeMillis())
+            }
+            db.insertWithOnConflict("favourites", null, cv, SQLiteDatabase.CONFLICT_REPLACE)
+        }
+    }
+
+    fun getHistory(): List<HistoryEntry> {
+        val list = mutableListOf<HistoryEntry>()
+        readableDatabase.rawQuery(
+            "SELECT url, id, title, poster, kind, episode_number, episode_title, episode_url, position_ms, duration_ms, updated_at FROM history ORDER BY updated_at DESC LIMIT 60",
+            null
+        ).use { c ->
+            while (c.moveToNext()) {
+                list.add(
+                    HistoryEntry(
+                        url = c.getString(0),
+                        id = c.getString(1),
+                        title = c.getString(2),
+                        poster = c.getString(3),
+                        kind = c.getString(4),
+                        episodeNumber = c.getInt(5),
+                        episodeTitle = c.getString(6),
+                        episodeUrl = c.getString(7),
+                        positionMs = c.getLong(8),
+                        durationMs = c.getLong(9),
+                        updatedAt = c.getLong(10)
+                    )
+                )
+            }
+        }
+        return list
+    }
+
+    fun saveHistory(entry: HistoryEntry) {
+        val db = writableDatabase
+        val now = System.currentTimeMillis()
+        val cv = ContentValues().apply {
+            put("url", entry.url)
+            put("id", entry.id)
+            put("title", entry.title)
+            put("poster", entry.poster)
+            put("kind", entry.kind)
+            put("episode_number", entry.episodeNumber)
+            put("episode_title", entry.episodeTitle)
+            put("episode_url", entry.episodeUrl)
+            put("position_ms", entry.positionMs)
+            put("duration_ms", entry.durationMs)
+            put("updated_at", now)
+        }
+        db.insertWithOnConflict("history", null, cv, SQLiteDatabase.CONFLICT_REPLACE)
+
+        if (entry.episodeUrl.isNotEmpty() && entry.durationMs > 0L) {
+            val ratio = (entry.positionMs.toFloat() / entry.durationMs.toFloat()).coerceIn(0f, 1f)
+            val pcv = ContentValues().apply {
+                put("episode_url", entry.episodeUrl)
+                put("ratio", ratio)
+            }
+            db.insertWithOnConflict("episode_progress", null, pcv, SQLiteDatabase.CONFLICT_REPLACE)
+        }
+    }
+
+    fun removeHistory(url: String) {
+        writableDatabase.delete("history", "url = ?", arrayOf(url))
+    }
+
+    fun clearAllHistory() {
+        writableDatabase.execSQL("DELETE FROM history")
+        writableDatabase.execSQL("DELETE FROM episode_progress")
+    }
+
+    fun getEpisodeProgress(): Map<String, Float> {
+        val map = mutableMapOf<String, Float>()
+        readableDatabase.rawQuery("SELECT episode_url, ratio FROM episode_progress", null).use { c ->
+            while (c.moveToNext()) {
+                map[c.getString(0)] = c.getFloat(1)
+            }
+        }
+        return map
+    }
+}
