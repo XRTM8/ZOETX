@@ -16,6 +16,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.BugReport
 import androidx.compose.material.icons.filled.CleaningServices
 import androidx.compose.material.icons.filled.DeleteOutline
 import androidx.compose.material.icons.filled.Download
@@ -44,13 +45,16 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import coil.imageLoader
 import com.krmzi.app.RustApi
 import com.otium.zoet.BuildConfig
 import com.otium.zoet.data.AppUpdateInfo
+import com.otium.zoet.data.CrashLog
 import com.otium.zoet.data.UpdateChecker
 import com.otium.zoet.ui.theme.ZoetBorder
 import com.otium.zoet.ui.theme.ZoetSurface
@@ -72,7 +76,9 @@ fun SettingsSheet(
     onDismiss: () -> Unit
 ) {
     val context = LocalContext.current
+    val clipboard = LocalClipboardManager.current
     val scope = rememberCoroutineScope()
+    var lastCrash by remember { mutableStateOf(CrashLog.read(context)) }
 
     var isChecking by remember { mutableStateOf(false) }
     var isDownloading by remember { mutableStateOf(false) }
@@ -329,6 +335,27 @@ fun SettingsSheet(
                             onClick = {
                                 onClearHistory()
                                 statusMessage = "تم مسح سجل المشاهدة"
+                            }
+                        )
+                    }
+                    if (lastCrash != null) {
+                        HorizontalDivider(color = ZoetBorder)
+                        SettingsRow(
+                            icon = Icons.Default.BugReport,
+                            title = "نسخ تقرير آخر خطأ",
+                            subtitle = lastCrash!!.lines().firstOrNull().orEmpty().take(60),
+                            trailing = {
+                                TextButton(onClick = {
+                                    CrashLog.clear(context)
+                                    lastCrash = null
+                                    statusMessage = "تم مسح التقرير"
+                                }) {
+                                    Text("مسح")
+                                }
+                            },
+                            onClick = {
+                                clipboard.setText(AnnotatedString(lastCrash!!))
+                                statusMessage = "تم نسخ تقرير الخطأ"
                             }
                         )
                     }

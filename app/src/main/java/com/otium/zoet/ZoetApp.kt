@@ -5,11 +5,17 @@ import coil.ImageLoader
 import coil.ImageLoaderFactory
 import coil.disk.DiskCache
 import coil.memory.MemoryCache
+import com.otium.zoet.data.CrashLog
 import okhttp3.Dispatcher
 import okhttp3.OkHttpClient
 import java.util.concurrent.TimeUnit
 
 class ZoetApp : Application(), ImageLoaderFactory {
+    override fun onCreate() {
+        super.onCreate()
+        CrashLog.install(this)
+    }
+
     override fun newImageLoader(): ImageLoader {
         val dispatcher = Dispatcher().apply {
             maxRequests = 32

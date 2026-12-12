@@ -174,13 +174,18 @@ fun PlayerScreen(
 
     LaunchedEffect(streams, subtitles, selectedIndex) {
         val source = streams.getOrNull(selectedIndex) ?: return@LaunchedEffect
+        if (!source.url.startsWith("http", ignoreCase = true)) {
+            playbackFailed = true
+            return@LaunchedEffect
+        }
         val pos = if (!appliedInitialSeek) {
             appliedInitialSeek = true
             initialPositionMs.coerceAtLeast(0L)
         } else {
-            exoPlayer.currentPosition.coerceAtLeast(0L)
+            runCatching { exoPlayer.currentPosition.coerceAtLeast(0L) }.getOrDefault(0L)
         }
-        val subConfigs = subtitles.map { sub ->
+        val subConfigs = subtitles.mapNotNull { sub ->
+            if (!sub.url.startsWith("http", ignoreCase = true)) return@mapNotNull null
             MediaItem.SubtitleConfiguration.Builder(Uri.parse(sub.url))
                 .setMimeType(MimeTypes.TEXT_VTT)
                 .setLanguage(sub.lang)
@@ -224,17 +229,19 @@ fun PlayerScreen(
                         setShowPreviousButton(false)
                         setShowSubtitleButton(false)
                         setShowShuffleButton(false)
-                        subtitleView?.setStyle(
-                            CaptionStyleCompat(
-                                Color.White.toArgb(),
-                                Color.Transparent.toArgb(),
-                                Color.Transparent.toArgb(),
-                                CaptionStyleCompat.EDGE_TYPE_DROP_SHADOW,
-                                Color.Black.toArgb(),
-                                null
+                        runCatching {
+                            subtitleView?.setStyle(
+                                CaptionStyleCompat(
+                                    Color.White.toArgb(),
+                                    Color.Transparent.toArgb(),
+                                    Color.Transparent.toArgb(),
+                                    CaptionStyleCompat.EDGE_TYPE_DROP_SHADOW,
+                                    Color.Black.toArgb(),
+                                    null
+                                )
                             )
-                        )
-                        findViewById<View>(androidx.media3.ui.R.id.exo_settings)?.visibility = View.GONE
+                            findViewById<View>(androidx.media3.ui.R.id.exo_settings)?.visibility = View.GONE
+                        }
                         setControllerVisibilityListener(
                             PlayerView.ControllerVisibilityListener { visibility ->
                                 controlsVisible = visibility == View.VISIBLE

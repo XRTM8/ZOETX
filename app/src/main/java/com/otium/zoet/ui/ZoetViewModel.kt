@@ -256,6 +256,15 @@ class ZoetViewModel(application: Application) : AndroidViewModel(application) {
         preloadedSubtitles: List<SubtitleTrack> = emptyList()
     ) {
         playJob?.cancel()
+        if (targetUrl.isBlank()) {
+            _playerState.value = PlayerUiState(
+                isActive = true,
+                item = item,
+                title = title,
+                error = "رابط الحلقة غير صالح"
+            )
+            return
+        }
         if (preloadedStreams.isNotEmpty()) {
             _playerState.value = PlayerUiState(
                 isActive = true,
