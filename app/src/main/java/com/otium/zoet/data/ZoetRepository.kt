@@ -4,6 +4,7 @@ import android.net.Uri
 import com.krmzi.app.RustApi
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeout
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
@@ -22,21 +23,25 @@ class ZoetRepository {
 
     suspend fun fetchHome(kind: String, page: Int): Result<CataloguePage> = withContext(Dispatchers.IO) {
         runCatching {
-            val endpoint = if (kind == "movies") {
-                "/api/movies?page=$page"
-            } else {
-                "/api/home?page=$page"
+            withTimeout(15_000L) {
+                val endpoint = if (kind == "movies") {
+                    "/api/movies?page=$page"
+                } else {
+                    "/api/home?page=$page"
+                }
+                val raw = RustApi.request(endpoint)
+                parseCataloguePage(raw, kind, page)
             }
-            val raw = RustApi.request(endpoint)
-            parseCataloguePage(raw, kind, page)
         }
     }
 
     suspend fun search(query: String, page: Int = 1): Result<CataloguePage> = withContext(Dispatchers.IO) {
         runCatching {
-            val encoded = Uri.encode(query.trim())
-            val raw = RustApi.request("/api/search?q=$encoded&page=$page")
-            parseCataloguePage(raw, "series", page)
+            withTimeout(15_000L) {
+                val encoded = Uri.encode(query.trim())
+                val raw = RustApi.request("/api/search?q=$encoded&page=$page")
+                parseCataloguePage(raw, "series", page)
+            }
         }
     }
 

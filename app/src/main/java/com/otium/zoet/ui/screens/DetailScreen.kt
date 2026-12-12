@@ -31,6 +31,10 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -47,6 +51,7 @@ import com.otium.zoet.ui.theme.ZoetSurface
 fun DetailScreen(
     state: DetailUiState,
     isFavourite: Boolean,
+    lastWatchedEpisode: Int = 0,
     onBack: () -> Unit,
     onToggleFavourite: (CatalogueItem) -> Unit,
     onPlayMovie: (CatalogueItem) -> Unit,
@@ -133,13 +138,30 @@ fun DetailScreen(
                                         Text("تشغيل")
                                     }
                                 } else {
-                                    Button(onClick = { onPlayEpisode(item, episodes.first()) }) {
+                                    val resumeEp = episodes.firstOrNull { it.number == lastWatchedEpisode } ?: episodes.first()
+                                    val btnLabel = if (lastWatchedEpisode > 0) "متابعة الحلقة $lastWatchedEpisode" else "بدء المشاهدة"
+                                    Button(onClick = { onPlayEpisode(item, resumeEp) }) {
                                         Icon(Icons.Default.PlayArrow, contentDescription = null)
                                         Spacer(modifier = Modifier.width(6.dp))
-                                        Text("بدء المشاهدة")
+                                        Text(btnLabel)
                                     }
                                 }
                             }
+                        }
+                    }
+
+                    val desc = detail?.description?.trim().orEmpty()
+                    if (desc.isNotEmpty()) {
+                        item {
+                            var expanded by remember { mutableStateOf(false) }
+                            Text(
+                                text = desc,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                maxLines = if (expanded) Int.MAX_VALUE else 3,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.clickable { expanded = !expanded }
+                            )
                         }
                     }
 

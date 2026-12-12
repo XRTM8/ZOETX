@@ -30,6 +30,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import com.krmzi.app.RustApi
 import com.otium.zoet.data.AppUpdateInfo
 import com.otium.zoet.data.CatalogueItem
 import com.otium.zoet.data.HistoryEntry
@@ -62,6 +63,13 @@ class MainActivity : ComponentActivity() {
                     onEnterPip = { enterPipMode() }
                 )
             }
+        }
+    }
+
+    override fun onTrimMemory(level: Int) {
+        super.onTrimMemory(level)
+        if (level >= TRIM_MEMORY_RUNNING_LOW) {
+            runCatching { RustApi.trimMemory() }
         }
     }
 
@@ -134,13 +142,29 @@ private fun ZoetApp(
         val savedPos = history.firstOrNull {
             it.url == currentPlayItem?.url && it.episodeNumber == currentEpisodeNum
         }?.positionMs ?: 0L
+        val episodes = detailState.detail?.episodes.orEmpty()
+        val currentEpIdx = episodes.indexOfFirst { it.number == currentEpisodeNum }
+        val nextEp = if (currentEpIdx >= 0 && currentEpIdx + 1 < episodes.size) episodes[currentEpIdx + 1] else null
         PlayerScreen(
             title = playerTitle.orEmpty(),
             streams = playerStreams,
             initialPositionMs = savedPos,
+            hasNextEpisode = nextEp != null,
             isLoading = playerLoading,
             error = playerError,
             onBack = { playerTitle = null },
+            onNextEpisode = {
+                val item = currentPlayItem
+                if (item != null && nextEp != null) {
+                    startPlayback(
+                        item = item,
+                        targetUrl = nextEp.url,
+                        title = "${item.title} - ${nextEp.title.ifEmpty { "الحلقة ${nextEp.number}" }}",
+                        epNum = nextEp.number,
+                        epTitle = nextEp.title
+                    )
+                }
+            },
             onEnterPip = onEnterPip,
             onSavePosition = { pos, dur ->
                 currentPlayItem?.let { item ->
@@ -198,9 +222,11 @@ private fun ZoetApp(
             val detailItem = activeDetailItem
             if (detailItem != null) {
                 val isFav = favourites.any { it.url == detailItem.url || it.id == detailItem.id }
+                val lastEp = history.firstOrNull { it.url == detailItem.url || it.id == detailItem.id }?.episodeNumber ?: 0
                 DetailScreen(
                     state = detailState,
                     isFavourite = isFav,
+                    lastWatchedEpisode = lastEp,
                     onBack = { activeDetailItem = null },
                     onToggleFavourite = { viewModel.toggleFavourite(it) },
                     onPlayMovie = { item ->
