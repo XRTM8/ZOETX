@@ -2,6 +2,7 @@ package com.otium.zoet.ui.screens
 
 import android.app.Activity
 import android.content.pm.ActivityInfo
+import android.media.audiofx.LoudnessEnhancer
 import android.net.Uri
 import android.view.View
 import android.view.ViewGroup
@@ -26,6 +27,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.automirrored.filled.VolumeUp
 import androidx.compose.material.icons.filled.AspectRatio
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.LockOpen
@@ -54,6 +56,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
@@ -74,7 +77,12 @@ import androidx.media3.common.MediaItem
 import androidx.media3.common.MimeTypes
 import androidx.media3.common.Player
 import androidx.media3.common.util.UnstableApi
+import androidx.media3.datasource.DefaultHttpDataSource
+import androidx.media3.exoplayer.DefaultLoadControl
 import androidx.media3.exoplayer.ExoPlayer
+import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
+import androidx.media3.exoplayer.trackselection.DefaultTrackSelector
+import androidx.media3.exoplayer.upstream.DefaultLoadErrorHandlingPolicy
 import androidx.media3.ui.AspectRatioFrameLayout
 import androidx.media3.ui.CaptionStyleCompat
 import androidx.media3.ui.PlayerView
@@ -118,6 +126,7 @@ fun PlayerScreen(
     var showNextOverlay by remember { mutableStateOf(false) }
     var nextOverlayDismissed by remember(title) { mutableStateOf(false) }
     var resizeModeIndex by remember { mutableIntStateOf(0) }
+    var audioBoostEnabled by remember { mutableStateOf(false) }
     var gestureHint by remember { mutableStateOf<String?>(null) }
 
     val resizeModes = listOf(
@@ -125,18 +134,54 @@ fun PlayerScreen(
         AspectRatioFrameLayout.RESIZE_MODE_ZOOM,
         AspectRatioFrameLayout.RESIZE_MODE_FILL
     )
+    val resizeLabels = listOf("ملاءمة", "ملء الشاشة", "تمديد")
 
     BackHandler(enabled = !isLocked, onBack = onBack)
 
     val exoPlayer = remember {
+        val trackSelector = DefaultTrackSelector(context).apply {
+            parameters = buildUponParameters()
+                .setForceHighestSupportedBitrate(true)
+                .build()
+        }
+        val loadControl = DefaultLoadControl.Builder()
+            .setBufferDurationsMs(15_000, 50_000, 1_500, 3_000)
+            .build()
+        val httpFactory = DefaultHttpDataSource.Factory()
+            .setUserAgent("Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36 Chrome/126.0 Mobile Safari/537.36")
+            .setDefaultRequestProperties(mapOf("Referer" to "https://cinemana.shabakaty.com/"))
+            .setConnectTimeoutMs(12_000)
+            .setReadTimeoutMs(20_000)
+            .setAllowCrossProtocolRedirects(true)
+        val mediaSourceFactory = DefaultMediaSourceFactory(httpFactory)
+            .setLoadErrorHandlingPolicy(DefaultLoadErrorHandlingPolicy(4))
+
         val audioAttributes = AudioAttributes.Builder()
             .setUsage(C.USAGE_MEDIA)
             .setContentType(C.AUDIO_CONTENT_TYPE_MOVIE)
             .build()
         ExoPlayer.Builder(context)
+            .setTrackSelector(trackSelector)
+            .setLoadControl(loadControl)
+            .setMediaSourceFactory(mediaSourceFactory)
             .setAudioAttributes(audioAttributes, true)
             .setHandleAudioBecomingNoisy(true)
+            .setWakeMode(C.WAKE_MODE_NETWORK)
             .build()
+    }
+
+    DisposableEffect(exoPlayer, audioBoostEnabled) {
+        val enhancer = if (audioBoostEnabled && exoPlayer.audioSessionId != C.AUDIO_SESSION_ID_UNSET) {
+            runCatching {
+                LoudnessEnhancer(exoPlayer.audioSessionId).apply {
+                    setTargetGain(600)
+                    enabled = true
+                }
+            }.getOrNull()
+        } else null
+        onDispose {
+            runCatching { enhancer?.release() }
+        }
     }
 
     LaunchedEffect(gestureHint) {
@@ -295,6 +340,11 @@ fun PlayerScreen(
                 modifier = Modifier
                     .fillMaxWidth()
                     .align(Alignment.TopCenter)
+                    .background(
+                        Brush.verticalGradient(
+                            listOf(Color.Black.copy(alpha = 0.7f), Color.Transparent)
+                        )
+                    )
                     .padding(horizontal = 12.dp, vertical = 10.dp),
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
@@ -306,6 +356,16 @@ fun PlayerScreen(
                     Text(text = title, color = Color.White, style = MaterialTheme.typography.titleSmall)
                 }
                 Row {
+                    IconButton(onClick = {
+                        audioBoostEnabled = !audioBoostEnabled
+                        gestureHint = if (audioBoostEnabled) "تعزيز الصوت مفعل" else "الصوت القياسي"
+                    }) {
+                        Icon(
+                            Icons.AutoMirrored.Filled.VolumeUp,
+                            contentDescription = "تعزيز الصوت",
+                            tint = if (audioBoostEnabled) MaterialTheme.colorScheme.primary else Color.White
+                        )
+                    }
                     if (subtitles.isNotEmpty()) {
                         IconButton(onClick = {
                             subtitlesEnabled = !subtitlesEnabled
@@ -325,6 +385,7 @@ fun PlayerScreen(
                     }
                     IconButton(onClick = {
                         resizeModeIndex = (resizeModeIndex + 1) % resizeModes.size
+                        gestureHint = resizeLabels[resizeModeIndex]
                     }) {
                         Icon(Icons.Default.AspectRatio, contentDescription = "نسبة العرض", tint = Color.White)
                     }

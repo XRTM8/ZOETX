@@ -3,6 +3,8 @@ package com.otium.zoet.ui
 import android.app.Application
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
+import coil.imageLoader
+import coil.request.ImageRequest
 import com.otium.zoet.data.CatalogueItem
 import com.otium.zoet.data.DetailData
 import com.otium.zoet.data.EpisodeMedia
@@ -132,6 +134,7 @@ class ZoetViewModel(application: Application) : AndroidViewModel(application) {
                     )
                     cachedHome[kind] = nextState
                     _homeState.value = nextState
+                    prefetchPosters(pageData.items.map { it.poster })
                 }
                 .onFailure { err ->
                     _homeState.value = _homeState.value.copy(
@@ -220,5 +223,21 @@ class ZoetViewModel(application: Application) : AndroidViewModel(application) {
 
     fun clearPreferredQuality() {
         viewModelScope.launch { store.clearPreferredQuality() }
+    }
+
+    private fun prefetchPosters(urls: List<String>) {
+        val app = getApplication<Application>()
+        val loader = app.imageLoader
+        urls.asSequence()
+            .filter { it.isNotBlank() }
+            .take(24)
+            .forEach { url ->
+                loader.enqueue(
+                    ImageRequest.Builder(app)
+                        .data(url)
+                        .size(300, 450)
+                        .build()
+                )
+            }
     }
 }
