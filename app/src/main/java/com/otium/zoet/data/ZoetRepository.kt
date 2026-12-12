@@ -120,14 +120,16 @@ class ZoetRepository {
             val epNum = obj["episodeNum"]?.jsonPrimitive?.contentOrNull?.toIntOrNull()
                 ?: obj["number"]?.jsonPrimitive?.intOrNull
                 ?: (idx + 1)
+            val seasonNum = obj["season"]?.jsonPrimitive?.contentOrNull?.toIntOrNull() ?: 1
             EpisodeItem(
                 number = epNum,
+                season = seasonNum,
                 title = obj["title"]?.jsonPrimitive?.contentOrNull ?: "الحلقة $epNum",
                 url = url,
                 poster = obj["artwork"]?.jsonPrimitive?.contentOrNull
                     ?: obj["thumbnail"]?.jsonPrimitive?.contentOrNull.orEmpty()
             )
-        }.orEmpty()
+        }.orEmpty().sortedWith(compareBy({ it.season }, { it.number }))
 
         val streams = extractStreamList(root)
         return DetailData(
@@ -167,6 +169,8 @@ class ZoetRepository {
                 kind = obj["type"]?.jsonPrimitive?.contentOrNull ?: "mp4",
                 server = obj["provider"]?.jsonPrimitive?.contentOrNull ?: "cinemana"
             )
+        }.sortedByDescending { src ->
+            Regex("\\d+").find(src.label)?.value?.toIntOrNull() ?: 0
         }
     }
 }

@@ -24,6 +24,7 @@ data class CataloguePage(
 @Serializable
 data class EpisodeItem(
     val number: Int = 0,
+    val season: Int = 1,
     val title: String = "",
     val url: String = "",
     val poster: String = ""

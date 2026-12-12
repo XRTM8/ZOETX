@@ -16,6 +16,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -25,6 +26,8 @@ import androidx.compose.material.icons.filled.FavoriteBorder
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -32,6 +35,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -93,6 +97,10 @@ fun DetailScreen(
             }
             else -> {
                 val detail = state.detail
+                val episodes = detail?.episodes.orEmpty()
+                val seasons = episodes.map { it.season }.distinct().sorted()
+                var selectedSeason by remember(seasons) { mutableIntStateOf(seasons.firstOrNull() ?: 1) }
+
                 LazyColumn(
                     contentPadding = PaddingValues(16.dp),
                     verticalArrangement = Arrangement.spacedBy(12.dp),
@@ -165,9 +173,37 @@ fun DetailScreen(
                         }
                     }
 
-                    val episodes = detail?.episodes.orEmpty()
-                    if (episodes.isNotEmpty()) {
-                        items(episodes, key = { it.url }) { ep ->
+                    if (seasons.size > 1) {
+                        item {
+                            LazyRow(
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                items(seasons) { s ->
+                                    FilterChip(
+                                        selected = selectedSeason == s,
+                                        onClick = { selectedSeason = s },
+                                        label = { Text("الموسم $s") },
+                                        shape = RoundedCornerShape(18.dp),
+                                        colors = FilterChipDefaults.filterChipColors(
+                                            containerColor = ZoetSurface,
+                                            selectedContainerColor = MaterialTheme.colorScheme.primary,
+                                            selectedLabelColor = MaterialTheme.colorScheme.onPrimary
+                                        )
+                                    )
+                                }
+                            }
+                        }
+                    }
+
+                    val visibleEpisodes = if (seasons.size > 1) {
+                        episodes.filter { it.season == selectedSeason }
+                    } else {
+                        episodes
+                    }
+
+                    if (visibleEpisodes.isNotEmpty()) {
+                        items(visibleEpisodes, key = { it.url }) { ep ->
                             Surface(
                                 shape = RoundedCornerShape(10.dp),
                                 color = ZoetSurface,

@@ -2,10 +2,12 @@ package com.otium.zoet.ui.screens
 
 import android.app.Activity
 import android.content.pm.ActivityInfo
+import android.view.View
 import android.view.ViewGroup
 import android.view.WindowManager
 import android.widget.FrameLayout
 import androidx.activity.compose.BackHandler
+import androidx.annotation.OptIn
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectTapGestures
@@ -18,7 +20,9 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.AspectRatio
@@ -27,7 +31,6 @@ import androidx.compose.material.icons.filled.LockOpen
 import androidx.compose.material.icons.filled.PictureInPictureAlt
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.SkipNext
-import androidx.compose.material.icons.filled.Speed
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
@@ -57,9 +60,11 @@ import androidx.core.view.WindowInsetsControllerCompat
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.media3.common.AudioAttributes
+import androidx.media3.common.C
 import androidx.media3.common.MediaItem
-import androidx.media3.common.PlaybackParameters
 import androidx.media3.common.Player
+import androidx.media3.common.util.UnstableApi
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.ui.AspectRatioFrameLayout
 import androidx.media3.ui.PlayerView
@@ -67,7 +72,8 @@ import com.otium.zoet.data.StreamSource
 import com.otium.zoet.ui.theme.ZoetSurface
 import kotlinx.coroutines.delay
 
-@OptIn(ExperimentalMaterial3Api::class)
+@OptIn(UnstableApi::class)
+@kotlin.OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun PlayerScreen(
     title: String,
@@ -86,8 +92,8 @@ fun PlayerScreen(
     var selectedIndex by remember(streams) { mutableIntStateOf(0) }
     var showQualitySheet by remember { mutableStateOf(false) }
     var isLocked by remember { mutableStateOf(false) }
+    var controlsVisible by remember { mutableStateOf(true) }
     var resizeModeIndex by remember { mutableIntStateOf(0) }
-    var speedIndex by remember { mutableIntStateOf(0) }
     var gestureHint by remember { mutableStateOf<String?>(null) }
 
     val resizeModes = listOf(
@@ -95,12 +101,18 @@ fun PlayerScreen(
         AspectRatioFrameLayout.RESIZE_MODE_ZOOM,
         AspectRatioFrameLayout.RESIZE_MODE_FILL
     )
-    val speeds = listOf(1.0f, 1.25f, 1.5f, 2.0f)
 
     BackHandler(enabled = !isLocked, onBack = onBack)
 
     val exoPlayer = remember {
-        ExoPlayer.Builder(context).build()
+        val audioAttributes = AudioAttributes.Builder()
+            .setUsage(C.USAGE_MEDIA)
+            .setContentType(C.AUDIO_CONTENT_TYPE_MOVIE)
+            .build()
+        ExoPlayer.Builder(context)
+            .setAudioAttributes(audioAttributes, true)
+            .setHandleAudioBecomingNoisy(true)
+            .build()
     }
 
     LaunchedEffect(gestureHint) {
@@ -190,6 +202,16 @@ fun PlayerScreen(
                     PlayerView(ctx).apply {
                         player = exoPlayer
                         useController = true
+                        setShowNextButton(false)
+                        setShowPreviousButton(false)
+                        setShowSubtitleButton(false)
+                        setShowShuffleButton(false)
+                        findViewById<View>(androidx.media3.ui.R.id.exo_settings)?.visibility = View.GONE
+                        setControllerVisibilityListener(
+                            PlayerView.ControllerVisibilityListener { visibility ->
+                                controlsVisible = visibility == View.VISIBLE
+                            }
+                        )
                         layoutParams = FrameLayout.LayoutParams(
                             ViewGroup.LayoutParams.MATCH_PARENT,
                             ViewGroup.LayoutParams.MATCH_PARENT
@@ -199,12 +221,13 @@ fun PlayerScreen(
                 update = { view ->
                     view.resizeMode = resizeModes[resizeModeIndex]
                     view.useController = !isLocked
+                    view.findViewById<View>(androidx.media3.ui.R.id.exo_settings)?.visibility = View.GONE
                 },
                 modifier = Modifier.fillMaxSize()
             )
         }
 
-        if (!isLocked) {
+        if (!isLocked && controlsVisible) {
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -226,13 +249,6 @@ fun PlayerScreen(
                         }
                     }
                     IconButton(onClick = {
-                        speedIndex = (speedIndex + 1) % speeds.size
-                        exoPlayer.playbackParameters = PlaybackParameters(speeds[speedIndex])
-                        gestureHint = "${speeds[speedIndex]}x"
-                    }) {
-                        Icon(Icons.Default.Speed, contentDescription = "السرعة", tint = Color.White)
-                    }
-                    IconButton(onClick = {
                         resizeModeIndex = (resizeModeIndex + 1) % resizeModes.size
                     }) {
                         Icon(Icons.Default.AspectRatio, contentDescription = "نسبة العرض", tint = Color.White)
@@ -250,7 +266,7 @@ fun PlayerScreen(
                     }
                 }
             }
-        } else {
+        } else if (isLocked) {
             IconButton(
                 onClick = { isLocked = false },
                 modifier = Modifier
@@ -288,6 +304,7 @@ fun PlayerScreen(
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
+                    .verticalScroll(rememberScrollState())
                     .padding(16.dp),
                 verticalArrangement = Arrangement.spacedBy(8.dp)
             ) {
