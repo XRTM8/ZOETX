@@ -1,5 +1,6 @@
 package com.otium.zoet.ui.components
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -20,6 +21,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.otium.zoet.data.EpisodeItem
@@ -30,12 +32,14 @@ import com.otium.zoet.ui.theme.ZoetSurfaceVariant
 fun EpisodeRow(
     episode: EpisodeItem,
     progress: Float,
+    isCurrent: Boolean = false,
     onClick: () -> Unit
 ) {
     val isDone = progress >= 0.9f
     Surface(
         shape = RoundedCornerShape(10.dp),
-        color = ZoetSurface,
+        color = if (isCurrent) ZoetSurfaceVariant else ZoetSurface,
+        border = if (isCurrent) BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.5f)) else null,
         modifier = Modifier
             .fillMaxWidth()
             .clip(RoundedCornerShape(10.dp))
@@ -50,14 +54,15 @@ fun EpisodeRow(
                 Text(
                     text = episode.title.ifEmpty { "الحلقة ${episode.number}" },
                     style = MaterialTheme.typography.bodyMedium,
+                    fontWeight = if (isCurrent) FontWeight.SemiBold else FontWeight.Normal,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.weight(1f)
                 )
                 Icon(
-                    imageVector = if (isDone) Icons.Default.Check else Icons.Default.PlayArrow,
+                    imageVector = if (isDone && !isCurrent) Icons.Default.Check else Icons.Default.PlayArrow,
                     contentDescription = "تشغيل",
-                    tint = if (isDone) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.primary
+                    tint = if (isDone && !isCurrent) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.primary
                 )
             }
             if (progress > 0.02f && !isDone) {

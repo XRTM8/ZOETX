@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.items
@@ -26,10 +27,14 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
@@ -40,12 +45,17 @@ import androidx.compose.ui.unit.dp
 import com.otium.zoet.data.CatalogueItem
 import com.otium.zoet.ui.SearchUiState
 import com.otium.zoet.ui.components.PosterCard
+import com.otium.zoet.ui.components.QuickActionSheet
+import com.otium.zoet.ui.theme.ZoetBorder
+import com.otium.zoet.ui.theme.ZoetSurface
 import com.otium.zoet.ui.theme.ZoetSurfaceVariant
 import kotlinx.coroutines.delay
 
 @Composable
 fun SearchScreen(
     state: SearchUiState,
+    suggestedItems: List<CatalogueItem> = emptyList(),
+    favourites: List<CatalogueItem> = emptyList(),
     recentSearches: List<String> = emptyList(),
     focusRequestTrigger: Int = 0,
     onQueryChange: (String) -> Unit,
@@ -55,6 +65,7 @@ fun SearchScreen(
 ) {
     val focusRequester = remember { FocusRequester() }
     val keyboardController = LocalSoftwareKeyboardController.current
+    var quickActionItem by remember { mutableStateOf<CatalogueItem?>(null) }
 
     LaunchedEffect(focusRequestTrigger) {
         if (focusRequestTrigger > 0) {
@@ -78,7 +89,13 @@ fun SearchScreen(
             onValueChange = onQueryChange,
             placeholder = { Text("ابحث عن مسلسل أو فيلم...") },
             singleLine = true,
-            shape = RoundedCornerShape(14.dp),
+            shape = RoundedCornerShape(24.dp),
+            colors = OutlinedTextFieldDefaults.colors(
+                focusedContainerColor = ZoetSurface,
+                unfocusedContainerColor = ZoetSurface,
+                focusedBorderColor = MaterialTheme.colorScheme.primary,
+                unfocusedBorderColor = ZoetBorder
+            ),
             keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
             keyboardActions = KeyboardActions(onSearch = {
                 keyboardController?.hide()
@@ -145,6 +162,9 @@ fun SearchScreen(
                 }
             }
             else -> {
+                val showSuggestions = state.query.isBlank() && state.items.isEmpty() && suggestedItems.isNotEmpty()
+                val displayItems = if (showSuggestions) suggestedItems.take(6) else state.items
+
                 LazyVerticalGrid(
                     columns = GridCells.Fixed(2),
                     contentPadding = PaddingValues(start = 14.dp, end = 14.dp, top = 8.dp, bottom = 96.dp),
@@ -152,15 +172,35 @@ fun SearchScreen(
                     verticalArrangement = Arrangement.spacedBy(16.dp),
                     modifier = Modifier.fillMaxSize()
                 ) {
-                    items(state.items, key = { it.url }) { item ->
+                    if (showSuggestions) {
+                        item(span = { GridItemSpan(2) }) {
+                            Text(
+                                text = "مقترح لك",
+                                style = MaterialTheme.typography.titleSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                    }
+                    items(displayItems, key = { it.url }) { item ->
                         PosterCard(
                             item = item,
                             onClick = { onItemClick(item) },
-                            onLongClick = { onToggleFavourite(item) }
+                            onLongClick = { quickActionItem = item }
                         )
                     }
                 }
             }
         }
+    }
+
+    quickActionItem?.let { item ->
+        QuickActionSheet(
+            item = item,
+            isFavourite = favourites.any { it.url == item.url || it.id == item.id },
+            showRemoveHistory = false,
+            onToggleFavourite = { onToggleFavourite(item) },
+            onRemoveHistory = {},
+            onDismiss = { quickActionItem = null }
+        )
     }
 }

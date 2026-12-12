@@ -203,6 +203,8 @@ fun ZoetAppShell(
                 )
                 ZoetTab.SEARCH -> SearchScreen(
                     state = searchState,
+                    suggestedItems = homeState.items,
+                    favourites = favourites,
                     recentSearches = recentSearches,
                     focusRequestTrigger = searchFocusTrigger,
                     onQueryChange = { viewModel.updateSearchQuery(it) },
@@ -221,6 +223,9 @@ fun ZoetAppShell(
                     onUpdateFound = { availableUpdate = it },
                     onResetQuality = { viewModel.clearPreferredQuality() },
                     onClearHistory = { viewModel.clearAllHistory() },
+                    onToggleFavourite = { viewModel.toggleFavourite(it) },
+                    onRemoveHistory = { viewModel.removeHistory(it) },
+                    onExploreHome = { currentTab = ZoetTab.HOME },
                     onItemClick = { item ->
                         activeDetailItem = item
                         viewModel.loadDetail(item)

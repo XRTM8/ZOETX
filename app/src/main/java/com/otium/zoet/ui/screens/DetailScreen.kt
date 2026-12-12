@@ -273,6 +273,7 @@ fun DetailScreen(
                             EpisodeRow(
                                 episode = ep,
                                 progress = episodeProgress[ep.url] ?: 0f,
+                                isCurrent = ep.number == lastWatchedEpisode,
                                 onClick = { onPlayEpisode(item, ep) }
                             )
                         }
