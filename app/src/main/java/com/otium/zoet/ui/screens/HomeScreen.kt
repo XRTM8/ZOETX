@@ -55,7 +55,7 @@ fun HomeScreen(
     val shouldLoadMore by remember(state.items.size, state.hasNext, state.isAppending) {
         derivedStateOf {
             val lastVisible = gridState.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: 0
-            state.hasNext && !state.isAppending && state.items.isNotEmpty() && lastVisible >= state.items.size - 6
+            state.hasNext && !state.isAppending && state.items.isNotEmpty() && lastVisible >= state.items.size - 12
         }
     }
 

@@ -16,11 +16,13 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import coil.compose.AsyncImage
+import coil.request.ImageRequest
 import com.otium.zoet.data.CatalogueItem
-import com.otium.zoet.ui.theme.ZoetSurface
+import com.otium.zoet.ui.theme.ZoetSurfaceVariant
 
 @Composable
 fun PosterCard(
@@ -28,6 +30,7 @@ fun PosterCard(
     onClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
+    val context = LocalContext.current
     Column(
         modifier = modifier
             .clip(RoundedCornerShape(10.dp))
@@ -38,11 +41,15 @@ fun PosterCard(
                 .fillMaxWidth()
                 .aspectRatio(2f / 3f)
                 .clip(RoundedCornerShape(10.dp))
-                .background(ZoetSurface),
+                .background(ZoetSurfaceVariant),
             contentAlignment = Alignment.Center
         ) {
             AsyncImage(
-                model = item.poster,
+                model = ImageRequest.Builder(context)
+                    .data(item.poster)
+                    .size(300, 450)
+                    .crossfade(false)
+                    .build(),
                 contentDescription = item.title,
                 contentScale = ContentScale.Crop,
                 modifier = Modifier.fillMaxSize()

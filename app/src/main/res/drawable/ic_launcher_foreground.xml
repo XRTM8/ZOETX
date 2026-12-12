@@ -4,7 +4,18 @@
     android:height="108dp"
     android:viewportWidth="108"
     android:viewportHeight="108">
+    <!-- Subtle outer ring -->
     <path
-        android:fillColor="#E5A00D"
-        android:pathData="M34,32 L74,32 L74,40 L46,68 L74,68 L74,76 L34,76 L34,68 L62,40 L34,40 Z" />
+        android:fillColor="#00000000"
+        android:strokeColor="#2A2A2A"
+        android:strokeWidth="2.2"
+        android:pathData="M54,22 A32,32 0 1,1 53.99,22 Z" />
+    <!-- Top bar + diagonal ribbon -->
+    <path
+        android:fillColor="#FFFFFF"
+        android:pathData="M37,37 L71,37 L47,65 L37,65 L57,43 L37,43 Z" />
+    <!-- Bottom bar + play triangle cut -->
+    <path
+        android:fillColor="#E0E0E0"
+        android:pathData="M61,43 L71,43 L51,65 L71,65 L71,71 L37,71 L61,43 Z" />
 </vector>

@@ -63,13 +63,31 @@ class ZoetViewModel(application: Application) : AndroidViewModel(application) {
     private var homeJob: Job? = null
     private var searchJob: Job? = null
     private var detailJob: Job? = null
+    private val cachedHome = mutableMapOf<String, HomeUiState>()
 
     init {
         loadHome("series", reset = true)
+        viewModelScope.launch {
+            repo.fetchHome("movies", 1).onSuccess { pageData ->
+                cachedHome["movies"] = HomeUiState(
+                    kind = "movies",
+                    items = pageData.items,
+                    page = pageData.page,
+                    hasNext = pageData.hasNext,
+                    isLoading = false
+                )
+            }
+        }
     }
 
     fun switchKind(kind: String) {
         if (_homeState.value.kind == kind && _homeState.value.items.isNotEmpty()) return
+        cachedHome[_homeState.value.kind] = _homeState.value
+        val cached = cachedHome[kind]
+        if (cached != null && cached.items.isNotEmpty()) {
+            _homeState.value = cached
+            return
+        }
         loadHome(kind, reset = true)
     }
 
@@ -93,7 +111,7 @@ class ZoetViewModel(application: Application) : AndroidViewModel(application) {
                     } else {
                         (current.items + pageData.items).distinctBy { it.url }
                     }
-                    _homeState.value = HomeUiState(
+                    val nextState = HomeUiState(
                         kind = kind,
                         items = merged,
                         page = pageData.page,
@@ -102,6 +120,8 @@ class ZoetViewModel(application: Application) : AndroidViewModel(application) {
                         isAppending = false,
                         error = null
                     )
+                    cachedHome[kind] = nextState
+                    _homeState.value = nextState
                 }
                 .onFailure { err ->
                     _homeState.value = _homeState.value.copy(
