@@ -4,11 +4,14 @@ import android.content.Context
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
@@ -17,18 +20,27 @@ private val Context.dataStore by preferencesDataStore(name = "zoet_store")
 
 class LocalStore(private val context: Context) {
     private val db = ZoetDatabase(context)
+    private val ioScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val json = Json { ignoreUnknownKeys = true }
     private val preferredQualityKey = stringPreferencesKey("preferred_quality_v1")
     private val recentSearchesKey = stringPreferencesKey("recent_searches_v1")
 
-    private val _favourites = MutableStateFlow(db.getFavourites())
+    private val _favourites = MutableStateFlow<List<CatalogueItem>>(emptyList())
     val favourites: Flow<List<CatalogueItem>> = _favourites.asStateFlow()
 
-    private val _history = MutableStateFlow(db.getHistory())
+    private val _history = MutableStateFlow<List<HistoryEntry>>(emptyList())
     val history: Flow<List<HistoryEntry>> = _history.asStateFlow()
 
-    private val _episodeProgress = MutableStateFlow(db.getEpisodeProgress())
+    private val _episodeProgress = MutableStateFlow<Map<String, Float>>(emptyMap())
     val episodeProgress: Flow<Map<String, Float>> = _episodeProgress.asStateFlow()
+
+    init {
+        ioScope.launch {
+            _favourites.value = db.getFavourites()
+            _history.value = db.getHistory()
+            _episodeProgress.value = db.getEpisodeProgress()
+        }
+    }
 
     val preferredQuality: Flow<String?> = context.dataStore.data.map { prefs ->
         prefs[preferredQualityKey]

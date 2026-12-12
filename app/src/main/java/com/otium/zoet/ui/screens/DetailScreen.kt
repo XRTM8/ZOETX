@@ -54,8 +54,8 @@ import coil.compose.AsyncImage
 import com.otium.zoet.data.CatalogueItem
 import com.otium.zoet.data.EpisodeItem
 import com.otium.zoet.ui.DetailUiState
+import com.otium.zoet.ui.components.EpisodeRow
 import com.otium.zoet.ui.theme.ZoetSurface
-import com.otium.zoet.ui.theme.ZoetSurfaceVariant
 
 @Composable
 fun DetailScreen(
@@ -270,47 +270,11 @@ fun DetailScreen(
                             }
                         }
                         items(visibleEpisodes, key = { it.url }) { ep ->
-                            val prog = episodeProgress[ep.url] ?: 0f
-                            val isDone = prog >= 0.9f
-                            Surface(
-                                shape = RoundedCornerShape(10.dp),
-                                color = ZoetSurface,
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .clip(RoundedCornerShape(10.dp))
-                                    .clickable { onPlayEpisode(item, ep) }
-                            ) {
-                                Column {
-                                    Row(
-                                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 14.dp),
-                                        verticalAlignment = Alignment.CenterVertically,
-                                        horizontalArrangement = Arrangement.SpaceBetween
-                                    ) {
-                                        Text(
-                                            text = ep.title.ifEmpty { "الحلقة ${ep.number}" },
-                                            style = MaterialTheme.typography.bodyMedium,
-                                            maxLines = 1,
-                                            overflow = TextOverflow.Ellipsis,
-                                            modifier = Modifier.weight(1f)
-                                        )
-                                        Icon(
-                                            imageVector = if (isDone) Icons.Default.Check else Icons.Default.PlayArrow,
-                                            contentDescription = "تشغيل",
-                                            tint = if (isDone) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.primary
-                                        )
-                                    }
-                                    if (prog > 0.02f && !isDone) {
-                                        LinearProgressIndicator(
-                                            progress = { prog },
-                                            color = MaterialTheme.colorScheme.primary,
-                                            trackColor = ZoetSurfaceVariant,
-                                            modifier = Modifier
-                                                .fillMaxWidth()
-                                                .height(2.dp)
-                                        )
-                                    }
-                                }
-                            }
+                            EpisodeRow(
+                                episode = ep,
+                                progress = episodeProgress[ep.url] ?: 0f,
+                                onClick = { onPlayEpisode(item, ep) }
+                            )
                         }
                     }
                 }

@@ -11,14 +11,14 @@ class ZoetCoreTests {
 
     @Test
     fun `version comparison handles patch and minor bumps`() {
-        assertTrue(UpdateChecker.isNewerVersion("1.2.3", "1.2.2"))
-        assertTrue(UpdateChecker.isNewerVersion("1.3.0", "1.2.9"))
-        assertFalse(UpdateChecker.isNewerVersion("1.2.2", "1.2.2"))
-        assertFalse(UpdateChecker.isNewerVersion("1.2.1", "1.2.2"))
+        assertTrue(UpdateChecker.isNewerVersion("1.3.0", "1.2.4"))
+        assertTrue(UpdateChecker.isNewerVersion("1.2.5", "1.2.4"))
+        assertFalse(UpdateChecker.isNewerVersion("1.2.4", "1.2.4"))
+        assertFalse(UpdateChecker.isNewerVersion("1.2.3", "1.2.4"))
     }
 
     @Test
-    fun `cinemana series catalogue parsing maps artwork and url`() {
+    fun `cinemana series catalogue parsing maps artwork, rating, and url`() {
         val raw = """
             {
               "page": 1,
@@ -29,7 +29,8 @@ class ZoetCoreTests {
                   "title": "الخليفة",
                   "artwork": "https://cdn.example.com/poster.jpg",
                   "mediaType": "series",
-                  "year": "2025"
+                  "year": "2025",
+                  "rating": "7.4"
                 }
               ]
             }
@@ -40,10 +41,42 @@ class ZoetCoreTests {
         assertEquals(1, page.items.size)
         assertEquals("cinemana:1310480", page.items[0].url)
         assertEquals("https://cdn.example.com/poster.jpg", page.items[0].poster)
+        assertEquals("7.4", page.items[0].rating)
     }
 
     @Test
-    fun `cinemana detail sorts episodes by season then number and qualities descending`() {
+    fun `cinemana movies catalogue parsing handles episodes key`() {
+        val raw = """
+            {
+              "page": 1,
+              "hasNext": false,
+              "episodes": [
+                {
+                  "url": "cinemana:999",
+                  "title": "فيلم تجريبي",
+                  "thumbnail": "https://cdn.example.com/movie.jpg",
+                  "mediaType": "movie",
+                  "year": "2024",
+                  "rating": "0"
+                }
+              ]
+            }
+        """.trimIndent()
+
+        val page = ZoetRepository().parseCataloguePage(raw, "movies", 1)
+        assertFalse(page.hasNext)
+        assertEquals(1, page.items.size)
+        assertEquals("movies", page.items[0].kind)
+        assertEquals("", page.items[0].rating)
+    }
+
+    @Test(expected = IllegalStateException::class)
+    fun `repository throws on upstream error json`() {
+        ZoetRepository().parseCataloguePage("""{"error":"Unknown endpoint"}""", "series", 1)
+    }
+
+    @Test
+    fun `cinemana detail sorts episodes, qualities, and extracts subtitles`() {
         val raw = """
             {
               "title": "تحت الارض",
@@ -57,6 +90,9 @@ class ZoetCoreTests {
                 {"quality": "360p", "url": "https://cdn.example.com/360.mp4"},
                 {"quality": "1080p", "url": "https://cdn.example.com/1080.mp4"},
                 {"quality": "720p", "url": "https://cdn.example.com/720.mp4"}
+              ],
+              "subtitles": [
+                {"url": "https://cdn.example.com/ar.vtt", "lang": "ar", "label": "العربية"}
               ]
             }
         """.trimIndent()
@@ -65,5 +101,7 @@ class ZoetCoreTests {
         assertEquals(listOf(1, 1, 2), detail.episodes.map { it.season })
         assertEquals(listOf(2, 10, 1), detail.episodes.map { it.number })
         assertEquals(listOf("1080p", "720p", "360p"), detail.streams.map { it.label })
+        assertEquals(1, detail.subtitles.size)
+        assertEquals("العربية", detail.subtitles[0].label)
     }
 }
