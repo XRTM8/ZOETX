@@ -1,0 +1,318 @@
+package com.otium.zoet.ui.components
+
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.CleaningServices
+import androidx.compose.material.icons.filled.DeleteOutline
+import androidx.compose.material.icons.filled.HighQuality
+import androidx.compose.material.icons.filled.SystemUpdate
+import androidx.compose.material3.Button
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
+import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import coil.imageLoader
+import com.krmzi.app.RustApi
+import com.otium.zoet.BuildConfig
+import com.otium.zoet.data.AppUpdateInfo
+import com.otium.zoet.data.UpdateChecker
+import com.otium.zoet.ui.theme.ZoetBorder
+import com.otium.zoet.ui.theme.ZoetSurface
+import com.otium.zoet.ui.theme.ZoetSurfaceVariant
+import kotlinx.coroutines.launch
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun SettingsSheet(
+    availableUpdate: AppUpdateInfo?,
+    preferredQuality: String?,
+    hasHistory: Boolean,
+    onUpdateFound: (AppUpdateInfo?) -> Unit,
+    onResetQuality: () -> Unit,
+    onClearHistory: () -> Unit,
+    onDismiss: () -> Unit
+) {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+
+    var isChecking by remember { mutableStateOf(false) }
+    var isDownloading by remember { mutableStateOf(false) }
+    var downloadProgress by remember { mutableFloatStateOf(0f) }
+    var statusMessage by remember { mutableStateOf<String?>(null) }
+
+    ModalBottomSheet(
+        onDismissRequest = onDismiss,
+        containerColor = ZoetSurface
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 20.dp, vertical = 8.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            Text("الإعدادات", style = MaterialTheme.typography.titleMedium)
+
+            // Update card
+            Surface(
+                color = ZoetSurfaceVariant,
+                shape = RoundedCornerShape(14.dp),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Column(
+                    modifier = Modifier.padding(14.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Icon(
+                                Icons.Default.SystemUpdate,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.primary
+                            )
+                            Spacer(modifier = Modifier.width(10.dp))
+                            Column {
+                                Text("تحديثات التطبيق", style = MaterialTheme.typography.bodyMedium)
+                                Text(
+                                    text = "الإصدار الحالي: ${BuildConfig.VERSION_NAME}",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                        }
+                        if (availableUpdate != null && !isDownloading) {
+                            Surface(
+                                color = MaterialTheme.colorScheme.primary,
+                                shape = RoundedCornerShape(10.dp)
+                            ) {
+                                Text(
+                                    text = "v${availableUpdate.versionName}",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.onPrimary,
+                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
+                                )
+                            }
+                        }
+                    }
+
+                    if (availableUpdate != null) {
+                        if (availableUpdate.releaseNotes.isNotEmpty()) {
+                            Text(
+                                text = availableUpdate.releaseNotes,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                maxLines = 3,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                        if (isDownloading) {
+                            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                                val pct = (downloadProgress * 100).toInt()
+                                Text(
+                                    text = if (downloadProgress > 0f) "جاري التحميل $pct%" else "جاري بدء التحميل...",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.primary
+                                )
+                                if (downloadProgress > 0f) {
+                                    LinearProgressIndicator(
+                                        progress = { downloadProgress },
+                                        modifier = Modifier.fillMaxWidth()
+                                    )
+                                } else {
+                                    LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
+                                }
+                            }
+                        } else {
+                            val sizeLabel = if (availableUpdate.sizeBytes > 0L) {
+                                val mb = availableUpdate.sizeBytes / (1024.0 * 1024.0)
+                                " (${String.format("%.1f", mb)} MB)"
+                            } else ""
+                            Button(
+                                onClick = {
+                                    isDownloading = true
+                                    downloadProgress = 0f
+                                    statusMessage = null
+                                    scope.launch {
+                                        val ok = UpdateChecker.downloadAndInstall(
+                                            context = context,
+                                            url = availableUpdate.downloadUrl,
+                                            onProgress = { downloadProgress = it }
+                                        )
+                                        isDownloading = false
+                                        if (!ok) {
+                                            statusMessage = "اسمح بتثبيت التطبيقات ثم أعد المحاولة"
+                                        }
+                                    }
+                                },
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                Text("تنزيل وتثبيت$sizeLabel")
+                            }
+                        }
+                    } else {
+                        Button(
+                            onClick = {
+                                isChecking = true
+                                statusMessage = null
+                                scope.launch {
+                                    val info = UpdateChecker.checkForUpdate()
+                                    isChecking = false
+                                    onUpdateFound(info)
+                                    if (info == null) {
+                                        statusMessage = "أنت تستخدم أحدث إصدار"
+                                    }
+                                }
+                            },
+                            enabled = !isChecking,
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            if (isChecking) {
+                                CircularProgressIndicator(
+                                    modifier = Modifier.size(18.dp),
+                                    strokeWidth = 2.dp,
+                                    color = MaterialTheme.colorScheme.onPrimary
+                                )
+                                Spacer(modifier = Modifier.width(8.dp))
+                                Text("جاري الفحص...")
+                            } else {
+                                Text("التحقق من التحديثات")
+                            }
+                        }
+                    }
+
+                    statusMessage?.let { msg ->
+                        Text(
+                            text = msg,
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                }
+            }
+
+            // Preferences & Storage rows
+            Surface(
+                color = ZoetSurfaceVariant,
+                shape = RoundedCornerShape(14.dp),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Column {
+                    SettingsRow(
+                        icon = Icons.Default.HighQuality,
+                        title = "الجودة المفضلة",
+                        subtitle = preferredQuality ?: "تلقائي (أعلى جودة)",
+                        trailing = if (preferredQuality != null) {
+                            {
+                                TextButton(onClick = {
+                                    onResetQuality()
+                                    statusMessage = "تمت إعادة تعيين الجودة"
+                                }) {
+                                    Text("إعادة ضبط")
+                                }
+                            }
+                        } else null,
+                        onClick = {}
+                    )
+                    HorizontalDivider(color = ZoetBorder)
+                    SettingsRow(
+                        icon = Icons.Default.CleaningServices,
+                        title = "تنظيف الكاش",
+                        subtitle = "تحرير الذاكرة المؤقتة للصور والبيانات",
+                        onClick = {
+                            runCatching { RustApi.clearMemoryCache() }
+                            context.imageLoader.memoryCache?.clear()
+                            statusMessage = "تم تنظيف الذاكرة المؤقتة"
+                        }
+                    )
+                    if (hasHistory) {
+                        HorizontalDivider(color = ZoetBorder)
+                        SettingsRow(
+                            icon = Icons.Default.DeleteOutline,
+                            title = "مسح سجل المشاهدة",
+                            subtitle = "حذف جميع العناصر من متابعة المشاهدة والسجل",
+                            onClick = {
+                                onClearHistory()
+                                statusMessage = "تم مسح سجل المشاهدة"
+                            }
+                        )
+                    }
+                }
+            }
+
+            Spacer(modifier = Modifier.height(14.dp))
+        }
+    }
+}
+
+@Composable
+private fun SettingsRow(
+    icon: ImageVector,
+    title: String,
+    subtitle: String,
+    trailing: (@Composable () -> Unit)? = null,
+    onClick: () -> Unit
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(10.dp))
+            .clickable(onClick = onClick)
+            .padding(horizontal = 14.dp, vertical = 12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.SpaceBetween
+    ) {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            modifier = Modifier.weight(1f)
+        ) {
+            Icon(
+                icon,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+            Spacer(modifier = Modifier.width(12.dp))
+            Column {
+                Text(title, style = MaterialTheme.typography.bodyMedium)
+                Text(
+                    subtitle,
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+        }
+        trailing?.invoke()
+    }
+}

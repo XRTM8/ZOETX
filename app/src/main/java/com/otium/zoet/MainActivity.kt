@@ -24,6 +24,8 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Bookmarks
 import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.Search
+import androidx.compose.material3.Badge
+import androidx.compose.material3.BadgedBox
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -56,7 +58,6 @@ import com.otium.zoet.data.StreamSource
 import com.otium.zoet.data.SubtitleTrack
 import com.otium.zoet.data.UpdateChecker
 import com.otium.zoet.ui.ZoetViewModel
-import com.otium.zoet.ui.components.UpdateBanner
 import com.otium.zoet.ui.screens.DetailScreen
 import com.otium.zoet.ui.screens.HomeScreen
 import com.otium.zoet.ui.screens.LibraryScreen
@@ -133,7 +134,6 @@ private fun ZoetApp(
     var currentEpisodeUrl by remember { mutableStateOf("") }
 
     var availableUpdate by remember { mutableStateOf<AppUpdateInfo?>(null) }
-    var isDownloadingUpdate by remember { mutableStateOf(false) }
 
     val context = LocalContext.current
     val haptic = LocalHapticFeedback.current
@@ -278,6 +278,7 @@ private fun ZoetApp(
                                 label = "مكتبتي",
                                 icon = Icons.Default.Bookmarks,
                                 selected = currentTab == Tab.LIBRARY,
+                                showBadge = availableUpdate != null,
                                 onClick = { currentTab = Tab.LIBRARY },
                                 modifier = Modifier.weight(1f)
                             )
@@ -331,39 +332,21 @@ private fun ZoetApp(
                 )
             } else {
                 when (currentTab) {
-                    Tab.HOME -> {
-                        Column(modifier = Modifier.fillMaxSize()) {
-                            availableUpdate?.let { info ->
-                                UpdateBanner(
-                                    info = info,
-                                    isDownloading = isDownloadingUpdate,
-                                    onInstall = {
-                                        isDownloadingUpdate = true
-                                        scope.launch {
-                                            UpdateChecker.downloadAndInstall(context, info.downloadUrl)
-                                            isDownloadingUpdate = false
-                                        }
-                                    },
-                                    onDismiss = { availableUpdate = null }
-                                )
-                            }
-                            HomeScreen(
-                                state = homeState,
-                                history = history,
-                                favourites = favourites,
-                                gridState = homeGridState,
-                                onSwitchKind = { viewModel.switchKind(it) },
-                                onLoadMore = { viewModel.loadHome(reset = false) },
-                                onRetry = { viewModel.loadHome(reset = true) },
-                                onToggleFavourite = { viewModel.toggleFavourite(it) },
-                                onRemoveHistory = { viewModel.removeHistory(it) },
-                                onItemClick = { item ->
-                                    activeDetailItem = item
-                                    viewModel.loadDetail(item)
-                                }
-                            )
+                    Tab.HOME -> HomeScreen(
+                        state = homeState,
+                        history = history,
+                        favourites = favourites,
+                        gridState = homeGridState,
+                        onSwitchKind = { viewModel.switchKind(it) },
+                        onLoadMore = { viewModel.loadHome(reset = false) },
+                        onRetry = { viewModel.loadHome(reset = true) },
+                        onToggleFavourite = { viewModel.toggleFavourite(it) },
+                        onRemoveHistory = { viewModel.removeHistory(it) },
+                        onItemClick = { item ->
+                            activeDetailItem = item
+                            viewModel.loadDetail(item)
                         }
-                    }
+                    )
                     Tab.SEARCH -> SearchScreen(
                         state = searchState,
                         recentSearches = recentSearches,
@@ -379,6 +362,10 @@ private fun ZoetApp(
                     Tab.LIBRARY -> LibraryScreen(
                         favourites = favourites,
                         history = history,
+                        availableUpdate = availableUpdate,
+                        preferredQuality = preferredQuality,
+                        onUpdateFound = { availableUpdate = it },
+                        onResetQuality = { viewModel.clearPreferredQuality() },
                         onClearHistory = { viewModel.clearAllHistory() },
                         onItemClick = { item ->
                             activeDetailItem = item
@@ -397,6 +384,7 @@ private fun ZoetNavTab(
     label: String,
     icon: ImageVector,
     selected: Boolean,
+    showBadge: Boolean = false,
     onClick: () -> Unit,
     onLongClick: (() -> Unit)? = null,
     modifier: Modifier = Modifier
@@ -414,11 +402,19 @@ private fun ZoetNavTab(
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.Center
         ) {
-            Icon(
-                imageVector = icon,
-                contentDescription = label,
-                tint = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
-            )
+            BadgedBox(
+                badge = {
+                    if (showBadge) {
+                        Badge(containerColor = MaterialTheme.colorScheme.primary)
+                    }
+                }
+            ) {
+                Icon(
+                    imageVector = icon,
+                    contentDescription = label,
+                    tint = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
             Text(
                 text = label,
                 style = MaterialTheme.typography.labelSmall,

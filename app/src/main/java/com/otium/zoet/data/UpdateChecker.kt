@@ -2,7 +2,9 @@ package com.otium.zoet.data
 
 import android.content.Context
 import android.content.Intent
+import android.net.Uri
 import android.os.Build
+import android.provider.Settings
 import androidx.core.content.FileProvider
 import com.otium.zoet.BuildConfig
 import kotlinx.coroutines.Dispatchers
@@ -12,13 +14,16 @@ import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
+import kotlinx.serialization.json.longOrNull
 import java.io.File
 import java.net.HttpURLConnection
 import java.net.URL
 
 data class AppUpdateInfo(
     val versionName: String,
-    val downloadUrl: String
+    val downloadUrl: String,
+    val releaseNotes: String = "",
+    val sizeBytes: Long = 0L
 )
 
 object UpdateChecker {
@@ -49,30 +54,78 @@ object UpdateChecker {
                 name.endsWith(".apk")
             }
 
-            val url = matched?.jsonObject?.get("browser_download_url")?.jsonPrimitive?.contentOrNull.orEmpty()
-            if (url.isEmpty()) null else AppUpdateInfo(versionName = tag, downloadUrl = url)
+            val assetObj = matched?.jsonObject
+            val url = assetObj?.get("browser_download_url")?.jsonPrimitive?.contentOrNull.orEmpty()
+            val size = assetObj?.get("size")?.jsonPrimitive?.longOrNull ?: 0L
+            val notes = root["body"]?.jsonPrimitive?.contentOrNull?.trim().orEmpty()
+            if (url.isEmpty()) null else AppUpdateInfo(
+                versionName = tag,
+                downloadUrl = url,
+                releaseNotes = notes,
+                sizeBytes = size
+            )
         }.getOrNull()
     }
 
-    suspend fun downloadAndInstall(context: Context, url: String): Boolean = withContext(Dispatchers.IO) {
+    suspend fun downloadAndInstall(
+        context: Context,
+        url: String,
+        onProgress: (Float) -> Unit = {}
+    ): Boolean = withContext(Dispatchers.IO) {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && !context.packageManager.canRequestPackageInstalls()) {
+            withContext(Dispatchers.Main) {
+                val permIntent = Intent(
+                    Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,
+                    Uri.parse("package:${context.packageName}")
+                ).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                context.startActivity(permIntent)
+            }
+            return@withContext false
+        }
+
         runCatching {
             val dir = File(context.cacheDir, "updates").apply { mkdirs() }
             val outFile = File(dir, "zoet-update.apk")
+            if (outFile.exists()) outFile.delete()
+
             val conn = (URL(url).openConnection() as HttpURLConnection).apply {
                 connectTimeout = 15000
                 readTimeout = 30000
                 instanceFollowRedirects = true
             }
             if (conn.responseCode !in 200..299) return@runCatching false
+
+            val total = conn.contentLengthLong
+            val buffer = ByteArray(16 * 1024)
+            var downloaded = 0L
+            var lastReported = -1f
+
             conn.inputStream.use { input ->
-                outFile.outputStream().use { output -> input.copyTo(output) }
+                outFile.outputStream().use { output ->
+                    while (true) {
+                        val read = input.read(buffer)
+                        if (read == -1) break
+                        output.write(buffer, 0, read)
+                        downloaded += read
+                        if (total > 0L) {
+                            val progress = (downloaded.toFloat() / total.toFloat()).coerceIn(0f, 1f)
+                            if (progress - lastReported >= 0.02f || progress >= 1f) {
+                                lastReported = progress
+                                withContext(Dispatchers.Main) { onProgress(progress) }
+                            }
+                        }
+                    }
+                }
             }
+
             val uri = FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", outFile)
             val intent = Intent(Intent.ACTION_VIEW).apply {
                 setDataAndType(uri, "application/vnd.android.package-archive")
                 addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_GRANT_READ_URI_PERMISSION)
             }
-            context.startActivity(intent)
+            withContext(Dispatchers.Main) {
+                context.startActivity(intent)
+            }
             true
         }.getOrDefault(false)
     }

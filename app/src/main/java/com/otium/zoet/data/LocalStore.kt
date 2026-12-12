@@ -100,6 +100,12 @@ class LocalStore(private val context: Context) {
         }
     }
 
+    suspend fun clearPreferredQuality() {
+        context.dataStore.edit { prefs ->
+            prefs.remove(preferredQualityKey)
+        }
+    }
+
     suspend fun addSearchQuery(query: String) {
         val clean = query.trim()
         if (clean.isEmpty()) return

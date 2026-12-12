@@ -217,4 +217,8 @@ class ZoetViewModel(application: Application) : AndroidViewModel(application) {
     fun savePreferredQuality(quality: String) {
         viewModelScope.launch { store.savePreferredQuality(quality) }
     }
+
+    fun clearPreferredQuality() {
+        viewModelScope.launch { store.clearPreferredQuality() }
+    }
 }
