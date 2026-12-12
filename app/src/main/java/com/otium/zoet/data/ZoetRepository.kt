@@ -60,13 +60,19 @@ class ZoetRepository {
         }
     }
 
-    suspend fun fetchEpisodeStreams(url: String): Result<List<StreamSource>> =
+    suspend fun fetchEpisodeMedia(url: String): Result<EpisodeMedia> =
         withContext(Dispatchers.IO) {
             runCatching {
                 withTimeout(15_000L) {
                     val encoded = Uri.encode(url)
                     val raw = RustApi.request("/api/episode/detail?url=$encoded")
-                    parseStreams(raw)
+                    val root = json.parseToJsonElement(raw).jsonObject
+                    val err = root["error"]?.jsonPrimitive?.contentOrNull?.trim()
+                    if (!err.isNullOrEmpty()) error(err)
+                    EpisodeMedia(
+                        streams = extractStreamList(root),
+                        subtitles = extractSubtitles(root)
+                    )
                 }
             }
         }
@@ -131,7 +137,17 @@ class ZoetRepository {
             )
         }.orEmpty().sortedWith(compareBy({ it.season }, { it.number }))
 
-        val streams = extractStreamList(root)
+        val genres = root["genres"]?.jsonArray
+            ?.mapNotNull { it.jsonPrimitive.contentOrNull?.trim() }
+            ?.filter { it.isNotEmpty() }
+            .orEmpty()
+
+        val actors = root["actors"]?.jsonArray
+            ?.mapNotNull { it.jsonPrimitive.contentOrNull?.trim() }
+            ?.filter { it.isNotEmpty() }
+            ?.take(6)
+            .orEmpty()
+
         return DetailData(
             title = root["title"]?.jsonPrimitive?.contentOrNull.orEmpty(),
             poster = root["poster"]?.jsonPrimitive?.contentOrNull
@@ -139,16 +155,14 @@ class ZoetRepository {
             description = root["story"]?.jsonPrimitive?.contentOrNull
                 ?: root["description"]?.jsonPrimitive?.contentOrNull.orEmpty(),
             year = root["year"]?.jsonPrimitive?.contentOrNull.orEmpty(),
+            rating = root["rating"]?.jsonPrimitive?.contentOrNull.orEmpty(),
+            duration = root["duration"]?.jsonPrimitive?.contentOrNull.orEmpty(),
+            genres = genres,
+            actors = actors,
             episodes = episodes,
-            streams = streams
+            streams = extractStreamList(root),
+            subtitles = extractSubtitles(root)
         )
-    }
-
-    private fun parseStreams(raw: String): List<StreamSource> {
-        val root = json.parseToJsonElement(raw).jsonObject
-        val err = root["error"]?.jsonPrimitive?.contentOrNull?.trim()
-        if (!err.isNullOrEmpty()) error(err)
-        return extractStreamList(root)
     }
 
     private fun extractStreamList(root: JsonObject): List<StreamSource> {
@@ -171,6 +185,20 @@ class ZoetRepository {
             )
         }.sortedByDescending { src ->
             Regex("\\d+").find(src.label)?.value?.toIntOrNull() ?: 0
+        }
+    }
+
+    private fun extractSubtitles(root: JsonObject): List<SubtitleTrack> {
+        val arr = root["subtitles"]?.jsonArray ?: return emptyList()
+        return arr.mapNotNull { el ->
+            val obj = el.jsonObject
+            val url = obj["url"]?.jsonPrimitive?.contentOrNull.orEmpty()
+            if (url.isEmpty()) return@mapNotNull null
+            SubtitleTrack(
+                url = url,
+                lang = obj["lang"]?.jsonPrimitive?.contentOrNull ?: "ar",
+                label = obj["label"]?.jsonPrimitive?.contentOrNull ?: "العربية"
+            )
         }
     }
 }

@@ -39,13 +39,30 @@ data class StreamSource(
 )
 
 @Serializable
+data class SubtitleTrack(
+    val url: String = "",
+    val lang: String = "ar",
+    val label: String = "العربية"
+)
+
+data class EpisodeMedia(
+    val streams: List<StreamSource> = emptyList(),
+    val subtitles: List<SubtitleTrack> = emptyList()
+)
+
+@Serializable
 data class DetailData(
     val title: String = "",
     val poster: String = "",
     val description: String = "",
     val year: String = "",
+    val rating: String = "",
+    val duration: String = "",
+    val genres: List<String> = emptyList(),
+    val actors: List<String> = emptyList(),
     val episodes: List<EpisodeItem> = emptyList(),
-    val streams: List<StreamSource> = emptyList()
+    val streams: List<StreamSource> = emptyList(),
+    val subtitles: List<SubtitleTrack> = emptyList()
 )
 
 @Serializable
@@ -57,6 +74,7 @@ data class HistoryEntry(
     val kind: String,
     val episodeNumber: Int = 0,
     val episodeTitle: String = "",
+    val episodeUrl: String = "",
     val positionMs: Long = 0L,
     val durationMs: Long = 0L,
     val updatedAt: Long = System.currentTimeMillis()

@@ -4,20 +4,24 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.foundation.layout.Row
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Clear
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -31,12 +35,14 @@ import androidx.compose.ui.unit.dp
 import com.otium.zoet.data.CatalogueItem
 import com.otium.zoet.ui.SearchUiState
 import com.otium.zoet.ui.components.PosterCard
+import com.otium.zoet.ui.theme.ZoetSurfaceVariant
 
 @Composable
 fun SearchScreen(
     state: SearchUiState,
+    recentSearches: List<String> = emptyList(),
     onQueryChange: (String) -> Unit,
-    onSearch: () -> Unit,
+    onSearch: (String?) -> Unit,
     onItemClick: (CatalogueItem) -> Unit
 ) {
     Column(modifier = Modifier.fillMaxSize()) {
@@ -47,7 +53,7 @@ fun SearchScreen(
             singleLine = true,
             shape = RoundedCornerShape(14.dp),
             keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
-            keyboardActions = KeyboardActions(onSearch = { onSearch() }),
+            keyboardActions = KeyboardActions(onSearch = { onSearch(null) }),
             trailingIcon = {
                 Row {
                     if (state.query.isNotEmpty()) {
@@ -55,7 +61,7 @@ fun SearchScreen(
                             Icon(Icons.Default.Clear, contentDescription = "مسح")
                         }
                     }
-                    IconButton(onClick = onSearch) {
+                    IconButton(onClick = { onSearch(null) }) {
                         Icon(Icons.Default.Search, contentDescription = "بحث")
                     }
                 }
@@ -64,6 +70,26 @@ fun SearchScreen(
                 .fillMaxWidth()
                 .padding(horizontal = 16.dp, vertical = 12.dp)
         )
+
+        if (recentSearches.isNotEmpty() && state.query.isBlank() && !state.isLoading) {
+            LazyRow(
+                contentPadding = PaddingValues(horizontal = 16.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(bottom = 8.dp)
+            ) {
+                items(recentSearches) { q ->
+                    FilterChip(
+                        selected = false,
+                        onClick = { onSearch(q) },
+                        label = { Text(q) },
+                        shape = RoundedCornerShape(18.dp),
+                        colors = FilterChipDefaults.filterChipColors(containerColor = ZoetSurfaceVariant)
+                    )
+                }
+            }
+        }
 
         when {
             state.isLoading -> {
@@ -74,6 +100,11 @@ fun SearchScreen(
             state.error != null -> {
                 Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                     Text(text = state.error, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+            }
+            state.hasSearched && state.items.isEmpty() -> {
+                Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                    Text(text = "لا توجد نتائج", color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
             }
             else -> {

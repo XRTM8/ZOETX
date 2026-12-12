@@ -2,6 +2,7 @@ package com.otium.zoet.ui.screens
 
 import android.app.Activity
 import android.content.pm.ActivityInfo
+import android.net.Uri
 import android.view.View
 import android.view.ViewGroup
 import android.view.WindowManager
@@ -31,6 +32,9 @@ import androidx.compose.material.icons.filled.LockOpen
 import androidx.compose.material.icons.filled.PictureInPictureAlt
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.SkipNext
+import androidx.compose.material.icons.filled.Subtitles
+import androidx.compose.material.icons.filled.SubtitlesOff
+import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
@@ -39,6 +43,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -63,12 +68,14 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.media3.common.AudioAttributes
 import androidx.media3.common.C
 import androidx.media3.common.MediaItem
+import androidx.media3.common.MimeTypes
 import androidx.media3.common.Player
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.ui.AspectRatioFrameLayout
 import androidx.media3.ui.PlayerView
 import com.otium.zoet.data.StreamSource
+import com.otium.zoet.data.SubtitleTrack
 import com.otium.zoet.ui.theme.ZoetSurface
 import kotlinx.coroutines.delay
 
@@ -78,21 +85,32 @@ import kotlinx.coroutines.delay
 fun PlayerScreen(
     title: String,
     streams: List<StreamSource>,
+    subtitles: List<SubtitleTrack> = emptyList(),
+    preferredQuality: String? = null,
     initialPositionMs: Long = 0L,
     hasNextEpisode: Boolean = false,
     isLoading: Boolean,
     error: String?,
     onBack: () -> Unit,
     onNextEpisode: () -> Unit = {},
+    onSelectQuality: (String) -> Unit = {},
     onEnterPip: () -> Unit,
     onSavePosition: (Long, Long) -> Unit
 ) {
     val context = LocalContext.current
     val lifecycleOwner = LocalLifecycleOwner.current
-    var selectedIndex by remember(streams) { mutableIntStateOf(0) }
+
+    val initialIdx = remember(streams, preferredQuality) {
+        if (preferredQuality.isNullOrBlank()) 0
+        else streams.indexOfFirst { it.label.equals(preferredQuality, ignoreCase = true) }.coerceAtLeast(0)
+    }
+    var selectedIndex by remember(streams) { mutableIntStateOf(initialIdx) }
     var showQualitySheet by remember { mutableStateOf(false) }
     var isLocked by remember { mutableStateOf(false) }
     var controlsVisible by remember { mutableStateOf(true) }
+    var subtitlesEnabled by remember { mutableStateOf(true) }
+    var showNextOverlay by remember { mutableStateOf(false) }
+    var nextOverlayDismissed by remember(title) { mutableStateOf(false) }
     var resizeModeIndex by remember { mutableIntStateOf(0) }
     var gestureHint by remember { mutableStateOf<String?>(null) }
 
@@ -120,6 +138,23 @@ fun PlayerScreen(
             delay(800)
             gestureHint = null
         }
+    }
+
+    LaunchedEffect(exoPlayer, hasNextEpisode, nextOverlayDismissed) {
+        while (hasNextEpisode && !nextOverlayDismissed) {
+            val dur = exoPlayer.duration
+            val pos = exoPlayer.currentPosition
+            showNextOverlay = dur > 30_000L && pos > 0L && (dur - pos) <= 15_000L
+            delay(1000)
+        }
+        showNextOverlay = false
+    }
+
+    LaunchedEffect(subtitlesEnabled) {
+        exoPlayer.trackSelectionParameters = exoPlayer.trackSelectionParameters
+            .buildUpon()
+            .setTrackTypeDisabled(C.TRACK_TYPE_TEXT, !subtitlesEnabled)
+            .build()
     }
 
     DisposableEffect(exoPlayer, hasNextEpisode) {
@@ -170,10 +205,22 @@ fun PlayerScreen(
         }
     }
 
-    LaunchedEffect(streams, selectedIndex) {
+    LaunchedEffect(streams, subtitles, selectedIndex) {
         val source = streams.getOrNull(selectedIndex) ?: return@LaunchedEffect
         val pos = exoPlayer.currentPosition.coerceAtLeast(initialPositionMs).coerceAtLeast(0L)
-        exoPlayer.setMediaItem(MediaItem.fromUri(source.url))
+        val subConfigs = subtitles.map { sub ->
+            MediaItem.SubtitleConfiguration.Builder(Uri.parse(sub.url))
+                .setMimeType(MimeTypes.TEXT_VTT)
+                .setLanguage(sub.lang)
+                .setLabel(sub.label)
+                .setSelectionFlags(C.SELECTION_FLAG_DEFAULT)
+                .build()
+        }
+        val mediaItem = MediaItem.Builder()
+            .setUri(source.url)
+            .setSubtitleConfigurations(subConfigs)
+            .build()
+        exoPlayer.setMediaItem(mediaItem)
         exoPlayer.prepare()
         if (pos > 0L) exoPlayer.seekTo(pos)
         exoPlayer.playWhenReady = true
@@ -243,6 +290,18 @@ fun PlayerScreen(
                     Text(text = title, color = Color.White, style = MaterialTheme.typography.titleSmall)
                 }
                 Row {
+                    if (subtitles.isNotEmpty()) {
+                        IconButton(onClick = {
+                            subtitlesEnabled = !subtitlesEnabled
+                            gestureHint = if (subtitlesEnabled) "الترجمة مفعلة" else "الترجمة متوقفة"
+                        }) {
+                            Icon(
+                                if (subtitlesEnabled) Icons.Default.Subtitles else Icons.Default.SubtitlesOff,
+                                contentDescription = "الترجمة",
+                                tint = Color.White
+                            )
+                        }
+                    }
                     if (hasNextEpisode) {
                         IconButton(onClick = onNextEpisode) {
                             Icon(Icons.Default.SkipNext, contentDescription = "الحلقة التالية", tint = Color.White)
@@ -274,6 +333,32 @@ fun PlayerScreen(
                     .padding(16.dp)
             ) {
                 Icon(Icons.Default.Lock, contentDescription = "فتح القفل", tint = Color.White)
+            }
+        }
+
+        if (showNextOverlay && hasNextEpisode && !isLocked) {
+            Surface(
+                color = ZoetSurface.copy(alpha = 0.92f),
+                shape = RoundedCornerShape(12.dp),
+                modifier = Modifier
+                    .align(Alignment.BottomEnd)
+                    .padding(end = 20.dp, bottom = 72.dp)
+            ) {
+                Row(
+                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    TextButton(onClick = {
+                        nextOverlayDismissed = true
+                        showNextOverlay = false
+                    }) {
+                        Text("إلغاء", color = Color.Gray)
+                    }
+                    Button(onClick = onNextEpisode) {
+                        Text("الحلقة التالية")
+                    }
+                }
             }
         }
 
@@ -318,6 +403,7 @@ fun PlayerScreen(
                             .fillMaxWidth()
                             .clickable {
                                 selectedIndex = idx
+                                onSelectQuality(source.label)
                                 showQualitySheet = false
                             }
                     ) {

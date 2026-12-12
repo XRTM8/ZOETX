@@ -21,6 +21,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.FavoriteBorder
 import androidx.compose.material.icons.filled.PlayArrow
@@ -30,6 +31,7 @@ import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -50,12 +52,14 @@ import com.otium.zoet.data.CatalogueItem
 import com.otium.zoet.data.EpisodeItem
 import com.otium.zoet.ui.DetailUiState
 import com.otium.zoet.ui.theme.ZoetSurface
+import com.otium.zoet.ui.theme.ZoetSurfaceVariant
 
 @Composable
 fun DetailScreen(
     state: DetailUiState,
     isFavourite: Boolean,
     lastWatchedEpisode: Int = 0,
+    episodeProgress: Map<String, Float> = emptyMap(),
     onBack: () -> Unit,
     onToggleFavourite: (CatalogueItem) -> Unit,
     onPlayMovie: (CatalogueItem) -> Unit,
@@ -79,7 +83,7 @@ fun DetailScreen(
                 Icon(
                     imageVector = if (isFavourite) Icons.Default.Favorite else Icons.Default.FavoriteBorder,
                     contentDescription = "المفضلة",
-                    tint = if (isFavourite) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onBackground
+                    tint = MaterialTheme.colorScheme.onBackground
                 )
             }
         }
@@ -128,17 +132,32 @@ fun DetailScreen(
                                     maxLines = 2,
                                     overflow = TextOverflow.Ellipsis
                                 )
-                                val year = detail?.year?.ifEmpty { item.year } ?: item.year
-                                if (year.isNotEmpty()) {
+                                val metaParts = buildList {
+                                    val y = detail?.year?.ifEmpty { item.year } ?: item.year
+                                    if (y.isNotEmpty()) add(y)
+                                    val r = detail?.rating.orEmpty()
+                                    if (r.isNotEmpty() && r != "0") add("★ $r")
+                                    val d = detail?.duration.orEmpty()
+                                    if (d.isNotEmpty()) add(d)
+                                }
+                                if (metaParts.isNotEmpty()) {
                                     Spacer(modifier = Modifier.height(4.dp))
                                     Text(
-                                        text = year,
+                                        text = metaParts.joinToString("  •  "),
                                         style = MaterialTheme.typography.bodySmall,
                                         color = MaterialTheme.colorScheme.onSurfaceVariant
                                     )
                                 }
+                                val genres = detail?.genres.orEmpty()
+                                if (genres.isNotEmpty()) {
+                                    Spacer(modifier = Modifier.height(4.dp))
+                                    Text(
+                                        text = genres.take(3).joinToString(" • "),
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                }
                                 Spacer(modifier = Modifier.height(12.dp))
-                                val episodes = detail?.episodes.orEmpty()
                                 if (episodes.isEmpty()) {
                                     Button(onClick = { onPlayMovie(item) }) {
                                         Icon(Icons.Default.PlayArrow, contentDescription = null)
@@ -169,6 +188,17 @@ fun DetailScreen(
                                 maxLines = if (expanded) Int.MAX_VALUE else 3,
                                 overflow = TextOverflow.Ellipsis,
                                 modifier = Modifier.clickable { expanded = !expanded }
+                            )
+                        }
+                    }
+
+                    val actors = detail?.actors.orEmpty()
+                    if (actors.isNotEmpty()) {
+                        item {
+                            Text(
+                                text = "طاقم العمل: ${actors.joinToString("، ")}",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
                         }
                     }
@@ -204,6 +234,8 @@ fun DetailScreen(
 
                     if (visibleEpisodes.isNotEmpty()) {
                         items(visibleEpisodes, key = { it.url }) { ep ->
+                            val prog = episodeProgress[ep.url] ?: 0f
+                            val isDone = prog >= 0.9f
                             Surface(
                                 shape = RoundedCornerShape(10.dp),
                                 color = ZoetSurface,
@@ -212,23 +244,35 @@ fun DetailScreen(
                                     .clip(RoundedCornerShape(10.dp))
                                     .clickable { onPlayEpisode(item, ep) }
                             ) {
-                                Row(
-                                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 14.dp),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.SpaceBetween
-                                ) {
-                                    Text(
-                                        text = ep.title.ifEmpty { "الحلقة ${ep.number}" },
-                                        style = MaterialTheme.typography.bodyMedium,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis,
-                                        modifier = Modifier.weight(1f)
-                                    )
-                                    Icon(
-                                        Icons.Default.PlayArrow,
-                                        contentDescription = "تشغيل",
-                                        tint = MaterialTheme.colorScheme.primary
-                                    )
+                                Column {
+                                    Row(
+                                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 14.dp),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.SpaceBetween
+                                    ) {
+                                        Text(
+                                            text = ep.title.ifEmpty { "الحلقة ${ep.number}" },
+                                            style = MaterialTheme.typography.bodyMedium,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis,
+                                            modifier = Modifier.weight(1f)
+                                        )
+                                        Icon(
+                                            imageVector = if (isDone) Icons.Default.Check else Icons.Default.PlayArrow,
+                                            contentDescription = "تشغيل",
+                                            tint = if (isDone) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.primary
+                                        )
+                                    }
+                                    if (prog > 0.02f && !isDone) {
+                                        LinearProgressIndicator(
+                                            progress = { prog },
+                                            color = MaterialTheme.colorScheme.primary,
+                                            trackColor = ZoetSurfaceVariant,
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .height(2.dp)
+                                        )
+                                    }
                                 }
                             }
                         }

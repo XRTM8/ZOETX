@@ -5,9 +5,9 @@ import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.otium.zoet.data.CatalogueItem
 import com.otium.zoet.data.DetailData
+import com.otium.zoet.data.EpisodeMedia
 import com.otium.zoet.data.HistoryEntry
 import com.otium.zoet.data.LocalStore
-import com.otium.zoet.data.StreamSource
 import com.otium.zoet.data.ZoetRepository
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -29,6 +29,7 @@ data class HomeUiState(
 
 data class SearchUiState(
     val query: String = "",
+    val hasSearched: Boolean = false,
     val items: List<CatalogueItem> = emptyList(),
     val isLoading: Boolean = false,
     val error: String? = null
@@ -49,6 +50,15 @@ class ZoetViewModel(application: Application) : AndroidViewModel(application) {
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
     val history: StateFlow<List<HistoryEntry>> = store.history
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+
+    val episodeProgress: StateFlow<Map<String, Float>> = store.episodeProgress
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyMap())
+
+    val preferredQuality: StateFlow<String?> = store.preferredQuality
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), null)
+
+    val recentSearches: StateFlow<List<String>> = store.recentSearches
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
     private val _homeState = MutableStateFlow(HomeUiState(isLoading = true))
@@ -137,12 +147,13 @@ class ZoetViewModel(application: Application) : AndroidViewModel(application) {
         _searchState.value = _searchState.value.copy(query = query)
     }
 
-    fun performSearch() {
-        val q = _searchState.value.query.trim()
+    fun performSearch(overrideQuery: String? = null) {
+        val q = (overrideQuery ?: _searchState.value.query).trim()
         if (q.isEmpty()) return
+        _searchState.value = _searchState.value.copy(query = q, isLoading = true, error = null, hasSearched = true)
         searchJob?.cancel()
-        _searchState.value = _searchState.value.copy(isLoading = true, error = null)
         searchJob = viewModelScope.launch {
+            store.addSearchQuery(q)
             repo.search(q)
                 .onSuccess { page ->
                     _searchState.value = _searchState.value.copy(
@@ -183,8 +194,8 @@ class ZoetViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
-    suspend fun resolveStreams(url: String): Result<List<StreamSource>> {
-        return repo.fetchEpisodeStreams(url)
+    suspend fun resolveMedia(url: String): Result<EpisodeMedia> {
+        return repo.fetchEpisodeMedia(url)
     }
 
     fun toggleFavourite(item: CatalogueItem) {
@@ -193,5 +204,17 @@ class ZoetViewModel(application: Application) : AndroidViewModel(application) {
 
     fun saveHistory(entry: HistoryEntry) {
         viewModelScope.launch { store.saveHistory(entry) }
+    }
+
+    fun removeHistory(url: String) {
+        viewModelScope.launch { store.removeHistory(url) }
+    }
+
+    fun clearAllHistory() {
+        viewModelScope.launch { store.clearAllHistory() }
+    }
+
+    fun savePreferredQuality(quality: String) {
+        viewModelScope.launch { store.savePreferredQuality(quality) }
     }
 }

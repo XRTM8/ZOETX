@@ -54,6 +54,7 @@ import kotlinx.coroutines.launch
 fun LibraryScreen(
     favourites: List<CatalogueItem>,
     history: List<HistoryEntry>,
+    onClearHistory: () -> Unit = {},
     onItemClick: (CatalogueItem) -> Unit
 ) {
     var selectedTab by remember { mutableIntStateOf(0) }
@@ -217,6 +218,18 @@ fun LibraryScreen(
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     Text("تنظيف الكاش")
+                }
+
+                if (history.isNotEmpty()) {
+                    OutlinedButton(
+                        onClick = {
+                            onClearHistory()
+                            updateStatus = "تم مسح سجل المشاهدة"
+                        },
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Text("مسح سجل المشاهدة")
+                    }
                 }
 
                 Spacer(modifier = Modifier.height(16.dp))
