@@ -13,6 +13,7 @@ import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
@@ -31,6 +32,7 @@ import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -60,12 +62,25 @@ fun SearchScreen(
     focusRequestTrigger: Int = 0,
     onQueryChange: (String) -> Unit,
     onSearch: (String?) -> Unit,
+    onLoadMore: () -> Unit = {},
     onToggleFavourite: (CatalogueItem) -> Unit = {},
     onItemClick: (CatalogueItem) -> Unit
 ) {
     val focusRequester = remember { FocusRequester() }
     val keyboardController = LocalSoftwareKeyboardController.current
+    val gridState = rememberLazyGridState()
     var quickActionItem by remember { mutableStateOf<CatalogueItem?>(null) }
+
+    val shouldLoadMore by remember(state.items.size, state.hasNext, state.isAppending) {
+        derivedStateOf {
+            val lastVisible = gridState.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: 0
+            state.hasNext && !state.isAppending && state.items.isNotEmpty() && lastVisible >= state.items.size - 6
+        }
+    }
+
+    LaunchedEffect(shouldLoadMore) {
+        if (shouldLoadMore) onLoadMore()
+    }
 
     LaunchedEffect(focusRequestTrigger) {
         if (focusRequestTrigger > 0) {
@@ -166,6 +181,7 @@ fun SearchScreen(
                 val displayItems = if (showSuggestions) suggestedItems.take(6) else state.items
 
                 LazyVerticalGrid(
+                    state = gridState,
                     columns = GridCells.Fixed(2),
                     contentPadding = PaddingValues(start = 14.dp, end = 14.dp, top = 8.dp, bottom = 96.dp),
                     horizontalArrangement = Arrangement.spacedBy(12.dp),
@@ -187,6 +203,18 @@ fun SearchScreen(
                             onClick = { onItemClick(item) },
                             onLongClick = { quickActionItem = item }
                         )
+                    }
+                    if (state.isAppending) {
+                        item(span = { GridItemSpan(2) }) {
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(16.dp),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                CircularProgressIndicator()
+                            }
+                        }
                     }
                 }
             }

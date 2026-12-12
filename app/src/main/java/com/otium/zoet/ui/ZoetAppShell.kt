@@ -45,7 +45,9 @@ fun ZoetAppShell(
     val preferredQuality by viewModel.preferredQuality.collectAsState()
     val recentSearches by viewModel.recentSearches.collectAsState()
 
-    val homeGridState = rememberLazyGridState()
+    val seriesGridState = rememberLazyGridState()
+    val moviesGridState = rememberLazyGridState()
+    val activeHomeGridState = if (homeState.kind == "movies") moviesGridState else seriesGridState
     var currentTab by rememberSaveable { mutableStateOf(ZoetTab.HOME) }
     var searchFocusTrigger by remember { mutableIntStateOf(0) }
     var activeDetailItem by remember { mutableStateOf<CatalogueItem?>(null) }
@@ -166,7 +168,7 @@ fun ZoetAppShell(
                     state = homeState,
                     history = history,
                     favourites = favourites,
-                    gridState = homeGridState,
+                    gridState = activeHomeGridState,
                     onSwitchKind = { viewModel.switchKind(it) },
                     onLoadMore = { viewModel.loadHome(reset = false) },
                     onRetry = { viewModel.loadHome(reset = true) },
@@ -209,6 +211,7 @@ fun ZoetAppShell(
                     focusRequestTrigger = searchFocusTrigger,
                     onQueryChange = { viewModel.updateSearchQuery(it) },
                     onSearch = { viewModel.performSearch(it) },
+                    onLoadMore = { viewModel.loadMoreSearch() },
                     onToggleFavourite = { viewModel.toggleFavourite(it) },
                     onItemClick = { item ->
                         activeDetailItem = item
@@ -223,6 +226,8 @@ fun ZoetAppShell(
                     onUpdateFound = { availableUpdate = it },
                     onResetQuality = { viewModel.clearPreferredQuality() },
                     onClearHistory = { viewModel.clearAllHistory() },
+                    onExportBackup = { viewModel.exportBackupJson() },
+                    onImportBackup = { viewModel.importBackupJson(it) },
                     onToggleFavourite = { viewModel.toggleFavourite(it) },
                     onRemoveHistory = { viewModel.removeHistory(it) },
                     onExploreHome = { currentTab = ZoetTab.HOME },
@@ -237,7 +242,7 @@ fun ZoetAppShell(
                 currentTab = currentTab,
                 hasUpdateBadge = availableUpdate != null,
                 onSelectTab = { currentTab = it },
-                onHomeReselect = { scope.launch { homeGridState.animateScrollToItem(0) } },
+                onHomeReselect = { scope.launch { activeHomeGridState.animateScrollToItem(0) } },
                 onSearchLongPress = {
                     currentTab = ZoetTab.SEARCH
                     searchFocusTrigger++

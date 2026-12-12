@@ -34,7 +34,10 @@ data class SearchUiState(
     val query: String = "",
     val hasSearched: Boolean = false,
     val items: List<CatalogueItem> = emptyList(),
+    val page: Int = 1,
+    val hasNext: Boolean = false,
     val isLoading: Boolean = false,
+    val isAppending: Boolean = false,
     val error: String? = null
 )
 
@@ -171,14 +174,16 @@ class ZoetViewModel(application: Application) : AndroidViewModel(application) {
     fun performSearch(overrideQuery: String? = null) {
         val q = (overrideQuery ?: _searchState.value.query).trim()
         if (q.isEmpty()) return
-        _searchState.value = _searchState.value.copy(query = q, isLoading = true, error = null, hasSearched = true)
+        _searchState.value = SearchUiState(query = q, isLoading = true, hasSearched = true)
         searchJob?.cancel()
         searchJob = viewModelScope.launch {
             store.addSearchQuery(q)
-            repo.search(q)
+            repo.search(q, page = 1)
                 .onSuccess { page ->
                     _searchState.value = _searchState.value.copy(
                         items = page.items,
+                        page = page.page,
+                        hasNext = page.hasNext,
                         isLoading = false,
                         error = null
                     )
@@ -188,6 +193,27 @@ class ZoetViewModel(application: Application) : AndroidViewModel(application) {
                         isLoading = false,
                         error = err.message ?: "فشل البحث"
                     )
+                }
+        }
+    }
+
+    fun loadMoreSearch() {
+        val current = _searchState.value
+        if (current.isLoading || current.isAppending || !current.hasNext || current.query.isBlank()) return
+        val nextPage = current.page + 1
+        _searchState.value = current.copy(isAppending = true)
+        viewModelScope.launch {
+            repo.search(current.query.trim(), page = nextPage)
+                .onSuccess { pageData ->
+                    _searchState.value = _searchState.value.copy(
+                        items = (current.items + pageData.items).distinctBy { it.url },
+                        page = pageData.page,
+                        hasNext = pageData.hasNext,
+                        isAppending = false
+                    )
+                }
+                .onFailure {
+                    _searchState.value = _searchState.value.copy(isAppending = false)
                 }
         }
     }
@@ -295,6 +321,10 @@ class ZoetViewModel(application: Application) : AndroidViewModel(application) {
     fun clearPreferredQuality() {
         viewModelScope.launch { store.clearPreferredQuality() }
     }
+
+    suspend fun exportBackupJson(): String = store.exportBackupJson()
+
+    suspend fun importBackupJson(raw: String): Boolean = store.importBackupJson(raw)
 
     private fun prefetchPosters(urls: List<String>) {
         val app = getApplication<Application>()

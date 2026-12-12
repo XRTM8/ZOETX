@@ -14,11 +14,14 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyGridState
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -146,8 +149,9 @@ fun HomeScreen(
                             verticalArrangement = Arrangement.spacedBy(16.dp),
                             modifier = Modifier.fillMaxSize()
                         ) {
-                            val latest = history.firstOrNull()
-                            if (latest != null) {
+                            val recentHistory = history.take(3)
+                            if (recentHistory.size == 1) {
+                                val latest = recentHistory.first()
                                 item(span = { GridItemSpan(2) }) {
                                     ResumeWatchPill(
                                         entry = latest,
@@ -162,6 +166,30 @@ fun HomeScreen(
                                             ) to true
                                         }
                                     )
+                                }
+                            } else if (recentHistory.size > 1) {
+                                item(span = { GridItemSpan(2) }) {
+                                    LazyRow(
+                                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                                        modifier = Modifier.fillMaxWidth()
+                                    ) {
+                                        items(recentHistory, key = { it.url }) { entry ->
+                                            ResumeWatchPill(
+                                                entry = entry,
+                                                onClick = { onResumeHistory(entry) },
+                                                onLongClick = {
+                                                    quickActionItem = CatalogueItem(
+                                                        id = entry.id,
+                                                        title = entry.title,
+                                                        poster = entry.poster,
+                                                        url = entry.url,
+                                                        kind = entry.kind
+                                                    ) to true
+                                                },
+                                                modifier = Modifier.width(290.dp)
+                                            )
+                                        }
+                                    }
                                 }
                             }
 

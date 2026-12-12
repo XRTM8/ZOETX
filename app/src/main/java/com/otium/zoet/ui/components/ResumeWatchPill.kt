@@ -40,14 +40,15 @@ import java.util.Locale
 fun ResumeWatchPill(
     entry: HistoryEntry,
     onClick: () -> Unit,
-    onLongClick: () -> Unit
+    onLongClick: () -> Unit,
+    modifier: Modifier = Modifier
 ) {
     val haptic = LocalHapticFeedback.current
     Surface(
         color = ZoetSurface,
         shape = RoundedCornerShape(18.dp),
         border = BorderStroke(1.dp, ZoetBorder),
-        modifier = Modifier
+        modifier = modifier
             .fillMaxWidth()
             .clip(RoundedCornerShape(18.dp))
             .combinedClickable(

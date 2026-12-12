@@ -58,6 +58,8 @@ fun LibraryScreen(
     onUpdateFound: (AppUpdateInfo?) -> Unit,
     onResetQuality: () -> Unit,
     onClearHistory: () -> Unit = {},
+    onExportBackup: suspend () -> String = { "" },
+    onImportBackup: suspend (String) -> Boolean = { false },
     onToggleFavourite: (CatalogueItem) -> Unit = {},
     onRemoveHistory: (String) -> Unit = {},
     onExploreHome: () -> Unit = {},
@@ -170,6 +172,8 @@ fun LibraryScreen(
             onUpdateFound = onUpdateFound,
             onResetQuality = onResetQuality,
             onClearHistory = onClearHistory,
+            onExportBackup = onExportBackup,
+            onImportBackup = onImportBackup,
             onDismiss = { showSettings = false }
         )
     }

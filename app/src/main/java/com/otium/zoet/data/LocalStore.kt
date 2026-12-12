@@ -13,8 +13,15 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import kotlinx.serialization.Serializable
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
+
+@Serializable
+data class ZoetBackup(
+    val favourites: List<CatalogueItem> = emptyList(),
+    val history: List<HistoryEntry> = emptyList()
+)
 
 private val Context.dataStore by preferencesDataStore(name = "zoet_store")
 
@@ -97,5 +104,30 @@ class LocalStore(private val context: Context) {
             current.add(0, clean)
             prefs[recentSearchesKey] = json.encodeToString(current.take(5))
         }
+    }
+
+    suspend fun exportBackupJson(): String = withContext(Dispatchers.IO) {
+        val backup = ZoetBackup(
+            favourites = db.getFavourites(),
+            history = db.getHistory()
+        )
+        json.encodeToString(backup)
+    }
+
+    suspend fun importBackupJson(raw: String): Boolean = withContext(Dispatchers.IO) {
+        runCatching {
+            val backup = json.decodeFromString<ZoetBackup>(raw)
+            val existingFavs = db.getFavourites().map { it.url }.toSet()
+            backup.favourites.reversed().forEach { item ->
+                if (item.url !in existingFavs) db.toggleFavourite(item)
+            }
+            backup.history.reversed().forEach { entry ->
+                db.saveHistory(entry)
+            }
+            _favourites.value = db.getFavourites()
+            _history.value = db.getHistory()
+            _episodeProgress.value = db.getEpisodeProgress()
+            true
+        }.getOrDefault(false)
     }
 }

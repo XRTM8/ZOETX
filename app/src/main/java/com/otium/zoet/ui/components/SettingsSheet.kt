@@ -1,5 +1,7 @@
 package com.otium.zoet.ui.components
 
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -14,8 +16,10 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.CleaningServices
 import androidx.compose.material.icons.filled.DeleteOutline
+import androidx.compose.material.icons.filled.Download
 import androidx.compose.material.icons.filled.HighQuality
 import androidx.compose.material.icons.filled.SystemUpdate
+import androidx.compose.material.icons.filled.Upload
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -60,6 +64,8 @@ fun SettingsSheet(
     onUpdateFound: (AppUpdateInfo?) -> Unit,
     onResetQuality: () -> Unit,
     onClearHistory: () -> Unit,
+    onExportBackup: suspend () -> String = { "" },
+    onImportBackup: suspend (String) -> Boolean = { false },
     onDismiss: () -> Unit
 ) {
     val context = LocalContext.current
@@ -69,6 +75,34 @@ fun SettingsSheet(
     var isDownloading by remember { mutableStateOf(false) }
     var downloadProgress by remember { mutableFloatStateOf(0f) }
     var statusMessage by remember { mutableStateOf<String?>(null) }
+
+    val exportLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.CreateDocument("application/json")
+    ) { uri ->
+        if (uri != null) {
+            scope.launch {
+                val data = onExportBackup()
+                runCatching {
+                    context.contentResolver.openOutputStream(uri)?.use { it.write(data.toByteArray()) }
+                }
+                statusMessage = "تم حفظ النسخة الاحتياطية"
+            }
+        }
+    }
+
+    val importLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.OpenDocument()
+    ) { uri ->
+        if (uri != null) {
+            scope.launch {
+                val raw = runCatching {
+                    context.contentResolver.openInputStream(uri)?.bufferedReader()?.use { it.readText() }
+                }.getOrNull()
+                val ok = if (raw != null) onImportBackup(raw) else false
+                statusMessage = if (ok) "تمت استعادة المكتبة بنجاح" else "ملف النسخة الاحتياطية غير صالح"
+            }
+        }
+    }
 
     ModalBottomSheet(
         onDismissRequest = onDismiss,
@@ -245,6 +279,20 @@ fun SettingsSheet(
                             }
                         } else null,
                         onClick = {}
+                    )
+                    HorizontalDivider(color = ZoetBorder)
+                    SettingsRow(
+                        icon = Icons.Default.Upload,
+                        title = "تصدير نسخة احتياطية",
+                        subtitle = "حفظ المفضلة والسجل في ملف JSON",
+                        onClick = { exportLauncher.launch("zoet-backup.json") }
+                    )
+                    HorizontalDivider(color = ZoetBorder)
+                    SettingsRow(
+                        icon = Icons.Default.Download,
+                        title = "استعادة نسخة احتياطية",
+                        subtitle = "استيراد المفضلة والسجل من ملف",
+                        onClick = { importLauncher.launch(arrayOf("application/json", "*/*")) }
                     )
                     HorizontalDivider(color = ZoetBorder)
                     SettingsRow(
