@@ -1,0 +1,177 @@
+package com.otium.zoet.ui
+
+import android.app.Application
+import androidx.lifecycle.AndroidViewModel
+import androidx.lifecycle.viewModelScope
+import com.otium.zoet.data.CatalogueItem
+import com.otium.zoet.data.DetailData
+import com.otium.zoet.data.HistoryEntry
+import com.otium.zoet.data.LocalStore
+import com.otium.zoet.data.StreamSource
+import com.otium.zoet.data.ZoetRepository
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.launch
+
+data class HomeUiState(
+    val kind: String = "series",
+    val items: List<CatalogueItem> = emptyList(),
+    val page: Int = 1,
+    val hasNext: Boolean = false,
+    val isLoading: Boolean = false,
+    val isAppending: Boolean = false,
+    val error: String? = null
+)
+
+data class SearchUiState(
+    val query: String = "",
+    val items: List<CatalogueItem> = emptyList(),
+    val isLoading: Boolean = false,
+    val error: String? = null
+)
+
+data class DetailUiState(
+    val item: CatalogueItem? = null,
+    val detail: DetailData? = null,
+    val isLoading: Boolean = false,
+    val error: String? = null
+)
+
+class ZoetViewModel(application: Application) : AndroidViewModel(application) {
+    private val repo = ZoetRepository()
+    private val store = LocalStore(application)
+
+    val favourites: StateFlow<List<CatalogueItem>> = store.favourites
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+
+    val history: StateFlow<List<HistoryEntry>> = store.history
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+
+    private val _homeState = MutableStateFlow(HomeUiState(isLoading = true))
+    val homeState: StateFlow<HomeUiState> = _homeState.asStateFlow()
+
+    private val _searchState = MutableStateFlow(SearchUiState())
+    val searchState: StateFlow<SearchUiState> = _searchState.asStateFlow()
+
+    private val _detailState = MutableStateFlow(DetailUiState())
+    val detailState: StateFlow<DetailUiState> = _detailState.asStateFlow()
+
+    private var homeJob: Job? = null
+    private var searchJob: Job? = null
+    private var detailJob: Job? = null
+
+    init {
+        loadHome("series", reset = true)
+    }
+
+    fun switchKind(kind: String) {
+        if (_homeState.value.kind == kind && _homeState.value.items.isNotEmpty()) return
+        loadHome(kind, reset = true)
+    }
+
+    fun loadHome(kind: String = _homeState.value.kind, reset: Boolean = false) {
+        homeJob?.cancel()
+        val current = _homeState.value
+        val targetPage = if (reset) 1 else (current.page + 1)
+        if (!reset && (current.isAppending || !current.hasNext)) return
+
+        _homeState.value = if (reset) {
+            HomeUiState(kind = kind, isLoading = true)
+        } else {
+            current.copy(isAppending = true, error = null)
+        }
+
+        homeJob = viewModelScope.launch {
+            repo.fetchHome(kind, targetPage)
+                .onSuccess { pageData ->
+                    val merged = if (reset) {
+                        pageData.items
+                    } else {
+                        (current.items + pageData.items).distinctBy { it.url }
+                    }
+                    _homeState.value = HomeUiState(
+                        kind = kind,
+                        items = merged,
+                        page = pageData.page,
+                        hasNext = pageData.hasNext,
+                        isLoading = false,
+                        isAppending = false,
+                        error = null
+                    )
+                }
+                .onFailure { err ->
+                    _homeState.value = _homeState.value.copy(
+                        isLoading = false,
+                        isAppending = false,
+                        error = err.message ?: "تعذر الاتصال بالمصدر"
+                    )
+                }
+        }
+    }
+
+    fun updateSearchQuery(query: String) {
+        _searchState.value = _searchState.value.copy(query = query)
+    }
+
+    fun performSearch() {
+        val q = _searchState.value.query.trim()
+        if (q.isEmpty()) return
+        searchJob?.cancel()
+        _searchState.value = _searchState.value.copy(isLoading = true, error = null)
+        searchJob = viewModelScope.launch {
+            repo.search(q)
+                .onSuccess { page ->
+                    _searchState.value = _searchState.value.copy(
+                        items = page.items,
+                        isLoading = false,
+                        error = null
+                    )
+                }
+                .onFailure { err ->
+                    _searchState.value = _searchState.value.copy(
+                        isLoading = false,
+                        error = err.message ?: "فشل البحث"
+                    )
+                }
+        }
+    }
+
+    fun loadDetail(item: CatalogueItem) {
+        detailJob?.cancel()
+        _detailState.value = DetailUiState(item = item, isLoading = true)
+        detailJob = viewModelScope.launch {
+            repo.fetchDetail(item.url, item.kind)
+                .onSuccess { detail ->
+                    _detailState.value = DetailUiState(
+                        item = item,
+                        detail = detail,
+                        isLoading = false,
+                        error = null
+                    )
+                }
+                .onFailure { err ->
+                    _detailState.value = DetailUiState(
+                        item = item,
+                        isLoading = false,
+                        error = err.message ?: "تعذر تحميل التفاصيل"
+                    )
+                }
+        }
+    }
+
+    suspend fun resolveStreams(url: String, server: String? = null): Result<List<StreamSource>> {
+        return repo.fetchEpisodeStreams(url, server)
+    }
+
+    fun toggleFavourite(item: CatalogueItem) {
+        viewModelScope.launch { store.toggleFavourite(item) }
+    }
+
+    fun saveHistory(entry: HistoryEntry) {
+        viewModelScope.launch { store.saveHistory(entry) }
+    }
+}

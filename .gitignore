@@ -1,0 +1,20 @@
+# Gradle / Android
+.gradle/
+build/
+app/build/
+local.properties
+*.apk
+*.aab
+*.ap_
+*.dex
+*.class
+captures/
+.idea/
+*.iml
+signing.properties
+.signing/
+
+# Rust
+target/
+**/*.rs.bk
+app/src/main/jniLibs/
