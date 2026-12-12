@@ -2,6 +2,7 @@ package com.otium.zoet.data
 
 import android.content.Context
 import androidx.datastore.preferences.core.edit
+import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import kotlinx.coroutines.CoroutineScope
@@ -30,6 +31,7 @@ class LocalStore(private val context: Context) {
     private val ioScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val json = Json { ignoreUnknownKeys = true }
     private val preferredQualityKey = stringPreferencesKey("preferred_quality_v1")
+    private val preferredResizeModeKey = intPreferencesKey("preferred_resize_mode_v1")
     private val recentSearchesKey = stringPreferencesKey("recent_searches_v1")
 
     private val _favourites = MutableStateFlow<List<CatalogueItem>>(emptyList())
@@ -51,6 +53,10 @@ class LocalStore(private val context: Context) {
 
     val preferredQuality: Flow<String?> = context.dataStore.data.map { prefs ->
         prefs[preferredQualityKey]
+    }
+
+    val preferredResizeMode: Flow<Int> = context.dataStore.data.map { prefs ->
+        (prefs[preferredResizeModeKey] ?: 0).coerceIn(0, 2)
     }
 
     val recentSearches: Flow<List<String>> = context.dataStore.data.map { prefs ->
@@ -89,6 +95,12 @@ class LocalStore(private val context: Context) {
     suspend fun clearPreferredQuality() {
         context.dataStore.edit { prefs ->
             prefs.remove(preferredQualityKey)
+        }
+    }
+
+    suspend fun savePreferredResizeMode(mode: Int) {
+        context.dataStore.edit { prefs ->
+            prefs[preferredResizeModeKey] = mode.coerceIn(0, 2)
         }
     }
 

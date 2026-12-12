@@ -43,6 +43,7 @@ fun ZoetAppShell(
     val history by viewModel.history.collectAsState()
     val episodeProgress by viewModel.episodeProgress.collectAsState()
     val preferredQuality by viewModel.preferredQuality.collectAsState()
+    val preferredResizeMode by viewModel.preferredResizeMode.collectAsState()
     val recentSearches by viewModel.recentSearches.collectAsState()
 
     val seriesGridState = rememberLazyGridState()
@@ -72,6 +73,7 @@ fun ZoetAppShell(
             streams = playerState.streams,
             subtitles = playerState.subtitles,
             preferredQuality = preferredQuality,
+            initialResizeMode = preferredResizeMode,
             initialPositionMs = savedPos,
             hasNextEpisode = nextEp != null,
             isLoading = playerState.isLoading,
@@ -102,6 +104,7 @@ fun ZoetAppShell(
                 }
             },
             onSelectQuality = { viewModel.savePreferredQuality(it) },
+            onSelectResizeMode = { viewModel.savePreferredResizeMode(it) },
             onEnterPip = onEnterPip,
             onSavePosition = { pos, dur ->
                 playerState.item?.let { item ->

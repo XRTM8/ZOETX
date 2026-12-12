@@ -113,7 +113,12 @@ class ZoetRepository {
         val page = root["page"]?.jsonPrimitive?.intOrNull ?: requestedPage
         val hasNext = root["hasNext"]?.jsonPrimitive?.booleanOrNull ?: false
         val nextPage = root["nextPage"]?.jsonPrimitive?.intOrNull
-        return CataloguePage(items = items, page = page, hasNext = hasNext, nextPage = nextPage)
+        return CataloguePage(
+            items = items.distinctBy { it.url },
+            page = page,
+            hasNext = hasNext,
+            nextPage = nextPage
+        )
     }
 
     internal fun parseDetail(raw: String): DetailData {
@@ -137,7 +142,7 @@ class ZoetRepository {
                 poster = obj["artwork"]?.jsonPrimitive?.contentOrNull
                     ?: obj["thumbnail"]?.jsonPrimitive?.contentOrNull.orEmpty()
             )
-        }.orEmpty().sortedWith(compareBy({ it.season }, { it.number }))
+        }.orEmpty().distinctBy { it.url }.sortedWith(compareBy({ it.season }, { it.number }))
 
         val genres = root["genres"]?.jsonArray
             ?.mapNotNull { it.jsonPrimitive.contentOrNull?.trim() }

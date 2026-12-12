@@ -17,13 +17,9 @@ object ExoPlayerFactory {
 
     @OptIn(UnstableApi::class)
     fun create(context: Context): ExoPlayer {
-        val trackSelector = DefaultTrackSelector(context).apply {
-            parameters = buildUponParameters()
-                .setForceHighestSupportedBitrate(true)
-                .build()
-        }
+        val trackSelector = DefaultTrackSelector(context)
         val loadControl = DefaultLoadControl.Builder()
-            .setBufferDurationsMs(15_000, 50_000, 1_500, 3_000)
+            .setBufferDurationsMs(12_000, 40_000, 1_000, 2_000)
             .build()
         val httpFactory = DefaultHttpDataSource.Factory()
             .setUserAgent("Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36 Chrome/126.0 Mobile Safari/537.36")

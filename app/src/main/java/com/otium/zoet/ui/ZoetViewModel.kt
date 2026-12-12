@@ -13,6 +13,7 @@ import com.otium.zoet.data.StreamSource
 import com.otium.zoet.data.SubtitleTrack
 import com.otium.zoet.data.ZoetRepository
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -77,6 +78,9 @@ class ZoetViewModel(application: Application) : AndroidViewModel(application) {
     val preferredQuality: StateFlow<String?> = store.preferredQuality
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), null)
 
+    val preferredResizeMode: StateFlow<Int> = store.preferredResizeMode
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), 0)
+
     val recentSearches: StateFlow<List<String>> = store.recentSearches
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
@@ -101,6 +105,7 @@ class ZoetViewModel(application: Application) : AndroidViewModel(application) {
     init {
         loadHome("series", reset = true)
         viewModelScope.launch {
+            delay(1200)
             repo.fetchHome("movies", 1).onSuccess { pageData ->
                 cachedHome["movies"] = HomeUiState(
                     kind = "movies",
@@ -320,6 +325,10 @@ class ZoetViewModel(application: Application) : AndroidViewModel(application) {
 
     fun clearPreferredQuality() {
         viewModelScope.launch { store.clearPreferredQuality() }
+    }
+
+    fun savePreferredResizeMode(mode: Int) {
+        viewModelScope.launch { store.savePreferredResizeMode(mode) }
     }
 
     suspend fun exportBackupJson(): String = store.exportBackupJson()

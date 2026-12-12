@@ -12,14 +12,14 @@ import java.util.concurrent.TimeUnit
 class ZoetApp : Application(), ImageLoaderFactory {
     override fun newImageLoader(): ImageLoader {
         val dispatcher = Dispatcher().apply {
-            maxRequests = 64
-            maxRequestsPerHost = 24
+            maxRequests = 32
+            maxRequestsPerHost = 10
         }
         val okHttp = OkHttpClient.Builder()
             .dispatcher(dispatcher)
             .retryOnConnectionFailure(true)
-            .connectTimeout(10, TimeUnit.SECONDS)
-            .readTimeout(15, TimeUnit.SECONDS)
+            .connectTimeout(8, TimeUnit.SECONDS)
+            .readTimeout(12, TimeUnit.SECONDS)
             .addInterceptor { chain ->
                 val req = chain.request().newBuilder()
                     .header("User-Agent", "Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36 Chrome/126.0 Mobile Safari/537.36")

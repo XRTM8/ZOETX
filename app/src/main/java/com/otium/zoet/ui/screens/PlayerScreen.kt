@@ -67,6 +67,7 @@ fun PlayerScreen(
     streams: List<StreamSource>,
     subtitles: List<SubtitleTrack> = emptyList(),
     preferredQuality: String? = null,
+    initialResizeMode: Int = 0,
     initialPositionMs: Long = 0L,
     hasNextEpisode: Boolean = false,
     isLoading: Boolean,
@@ -75,6 +76,7 @@ fun PlayerScreen(
     onRetry: () -> Unit = {},
     onNextEpisode: () -> Unit = {},
     onSelectQuality: (String) -> Unit = {},
+    onSelectResizeMode: (Int) -> Unit = {},
     onEnterPip: () -> Unit,
     onSavePosition: (Long, Long) -> Unit
 ) {
@@ -92,7 +94,7 @@ fun PlayerScreen(
     var subtitlesEnabled by remember { mutableStateOf(true) }
     var showNextOverlay by remember { mutableStateOf(false) }
     var nextOverlayDismissed by remember(streams, title) { mutableStateOf(false) }
-    var resizeModeIndex by remember { mutableIntStateOf(0) }
+    var resizeModeIndex by remember(initialResizeMode) { mutableIntStateOf(initialResizeMode.coerceIn(0, 2)) }
     var audioBoostEnabled by remember { mutableStateOf(false) }
     var playbackFailed by remember(streams) { mutableStateOf(false) }
     var appliedInitialSeek by remember(streams) { mutableStateOf(false) }
@@ -272,8 +274,10 @@ fun PlayerScreen(
                 },
                 onNextEpisode = onNextEpisode,
                 onCycleResize = {
-                    resizeModeIndex = (resizeModeIndex + 1) % resizeModes.size
-                    gestureHint = resizeLabels[resizeModeIndex]
+                    val next = (resizeModeIndex + 1) % resizeModes.size
+                    resizeModeIndex = next
+                    onSelectResizeMode(next)
+                    gestureHint = resizeLabels[next]
                 },
                 onOpenQualitySheet = { showQualitySheet = true },
                 onEnterPip = onEnterPip,
