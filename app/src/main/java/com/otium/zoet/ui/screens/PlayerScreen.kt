@@ -55,8 +55,11 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.toArgb
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.core.view.WindowCompat
@@ -73,6 +76,7 @@ import androidx.media3.common.Player
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.ui.AspectRatioFrameLayout
+import androidx.media3.ui.CaptionStyleCompat
 import androidx.media3.ui.PlayerView
 import com.otium.zoet.data.StreamSource
 import com.otium.zoet.data.SubtitleTrack
@@ -92,12 +96,14 @@ fun PlayerScreen(
     isLoading: Boolean,
     error: String?,
     onBack: () -> Unit,
+    onRetry: () -> Unit = {},
     onNextEpisode: () -> Unit = {},
     onSelectQuality: (String) -> Unit = {},
     onEnterPip: () -> Unit,
     onSavePosition: (Long, Long) -> Unit
 ) {
     val context = LocalContext.current
+    val haptic = LocalHapticFeedback.current
     val lifecycleOwner = LocalLifecycleOwner.current
 
     val initialIdx = remember(streams, preferredQuality) {
@@ -253,6 +259,16 @@ fun PlayerScreen(
                         setShowPreviousButton(false)
                         setShowSubtitleButton(false)
                         setShowShuffleButton(false)
+                        subtitleView?.setStyle(
+                            CaptionStyleCompat(
+                                Color.White.toArgb(),
+                                Color.Transparent.toArgb(),
+                                Color.Transparent.toArgb(),
+                                CaptionStyleCompat.EDGE_TYPE_DROP_SHADOW,
+                                Color.Black.toArgb(),
+                                null
+                            )
+                        )
                         findViewById<View>(androidx.media3.ui.R.id.exo_settings)?.visibility = View.GONE
                         setControllerVisibilityListener(
                             PlayerView.ControllerVisibilityListener { visibility ->
@@ -320,7 +336,10 @@ fun PlayerScreen(
                     IconButton(onClick = onEnterPip) {
                         Icon(Icons.Default.PictureInPictureAlt, contentDescription = "صورة داخل صورة", tint = Color.White)
                     }
-                    IconButton(onClick = { isLocked = true }) {
+                    IconButton(onClick = {
+                        haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                        isLocked = true
+                    }) {
                         Icon(Icons.Default.LockOpen, contentDescription = "قفل الشاشة", tint = Color.White)
                     }
                 }
@@ -380,7 +399,16 @@ fun PlayerScreen(
         if (isLoading) {
             CircularProgressIndicator(modifier = Modifier.align(Alignment.Center))
         } else if (error != null && streams.isEmpty()) {
-            Text(text = error, color = Color.White, modifier = Modifier.align(Alignment.Center))
+            Column(
+                modifier = Modifier.align(Alignment.Center),
+                horizontalAlignment = Alignment.CenterHorizontally
+            ) {
+                Text(text = error, color = Color.White)
+                Spacer(modifier = Modifier.height(12.dp))
+                Button(onClick = onRetry) {
+                    Text("إعادة المحاولة")
+                }
+            }
         }
     }
 

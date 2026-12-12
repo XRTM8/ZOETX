@@ -25,6 +25,7 @@ import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.FavoriteBorder
 import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material.icons.filled.SwapVert
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.FilterChip
@@ -44,7 +45,9 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import coil.compose.AsyncImage
@@ -61,11 +64,13 @@ fun DetailScreen(
     lastWatchedEpisode: Int = 0,
     episodeProgress: Map<String, Float> = emptyMap(),
     onBack: () -> Unit,
+    onRetry: () -> Unit = {},
     onToggleFavourite: (CatalogueItem) -> Unit,
     onPlayMovie: (CatalogueItem) -> Unit,
     onPlayEpisode: (CatalogueItem, EpisodeItem) -> Unit
 ) {
     val item = state.item ?: return
+    val haptic = LocalHapticFeedback.current
     BackHandler(onBack = onBack)
 
     Column(modifier = Modifier.fillMaxSize()) {
@@ -79,7 +84,10 @@ fun DetailScreen(
             IconButton(onClick = onBack) {
                 Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "رجوع")
             }
-            IconButton(onClick = { onToggleFavourite(item) }) {
+            IconButton(onClick = {
+                haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                onToggleFavourite(item)
+            }) {
                 Icon(
                     imageVector = if (isFavourite) Icons.Default.Favorite else Icons.Default.FavoriteBorder,
                     contentDescription = "المفضلة",
@@ -96,7 +104,13 @@ fun DetailScreen(
             }
             state.error != null -> {
                 Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                    Text(text = state.error, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                        Text(text = state.error, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Spacer(modifier = Modifier.height(12.dp))
+                        Button(onClick = onRetry) {
+                            Text("إعادة المحاولة")
+                        }
+                    }
                 }
             }
             else -> {
@@ -104,6 +118,7 @@ fun DetailScreen(
                 val episodes = detail?.episodes.orEmpty()
                 val seasons = episodes.map { it.season }.distinct().sorted()
                 var selectedSeason by remember(seasons) { mutableIntStateOf(seasons.firstOrNull() ?: 1) }
+                var sortDescending by remember { mutableStateOf(false) }
 
                 LazyColumn(
                     contentPadding = PaddingValues(16.dp),
@@ -226,13 +241,34 @@ fun DetailScreen(
                         }
                     }
 
-                    val visibleEpisodes = if (seasons.size > 1) {
+                    val baseEpisodes = if (seasons.size > 1) {
                         episodes.filter { it.season == selectedSeason }
                     } else {
                         episodes
                     }
+                    val visibleEpisodes = if (sortDescending) baseEpisodes.reversed() else baseEpisodes
 
                     if (visibleEpisodes.isNotEmpty()) {
+                        item {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Text(
+                                    text = "الحلقات (${visibleEpisodes.size})",
+                                    style = MaterialTheme.typography.titleSmall,
+                                    color = MaterialTheme.colorScheme.onBackground
+                                )
+                                IconButton(onClick = { sortDescending = !sortDescending }) {
+                                    Icon(
+                                        Icons.Default.SwapVert,
+                                        contentDescription = "عكس الترتيب",
+                                        tint = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                }
+                            }
+                        }
                         items(visibleEpisodes, key = { it.url }) { ep ->
                             val prog = episodeProgress[ep.url] ?: 0f
                             val isDone = prog >= 0.9f

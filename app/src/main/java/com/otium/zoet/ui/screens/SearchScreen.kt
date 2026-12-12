@@ -28,23 +28,50 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.dp
 import com.otium.zoet.data.CatalogueItem
 import com.otium.zoet.ui.SearchUiState
 import com.otium.zoet.ui.components.PosterCard
 import com.otium.zoet.ui.theme.ZoetSurfaceVariant
+import kotlinx.coroutines.delay
 
 @Composable
 fun SearchScreen(
     state: SearchUiState,
     recentSearches: List<String> = emptyList(),
+    focusRequestTrigger: Int = 0,
     onQueryChange: (String) -> Unit,
     onSearch: (String?) -> Unit,
+    onToggleFavourite: (CatalogueItem) -> Unit = {},
     onItemClick: (CatalogueItem) -> Unit
 ) {
+    val focusRequester = remember { FocusRequester() }
+    val keyboardController = LocalSoftwareKeyboardController.current
+
+    LaunchedEffect(focusRequestTrigger) {
+        if (focusRequestTrigger > 0) {
+            delay(80)
+            focusRequester.requestFocus()
+            keyboardController?.show()
+        }
+    }
+
+    LaunchedEffect(state.query) {
+        val trimmed = state.query.trim()
+        if (trimmed.length >= 2) {
+            delay(450)
+            onSearch(null)
+        }
+    }
+
     Column(modifier = Modifier.fillMaxSize()) {
         OutlinedTextField(
             value = state.query,
@@ -53,7 +80,10 @@ fun SearchScreen(
             singleLine = true,
             shape = RoundedCornerShape(14.dp),
             keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
-            keyboardActions = KeyboardActions(onSearch = { onSearch(null) }),
+            keyboardActions = KeyboardActions(onSearch = {
+                keyboardController?.hide()
+                onSearch(null)
+            }),
             trailingIcon = {
                 Row {
                     if (state.query.isNotEmpty()) {
@@ -61,7 +91,10 @@ fun SearchScreen(
                             Icon(Icons.Default.Clear, contentDescription = "مسح")
                         }
                     }
-                    IconButton(onClick = { onSearch(null) }) {
+                    IconButton(onClick = {
+                        keyboardController?.hide()
+                        onSearch(null)
+                    }) {
                         Icon(Icons.Default.Search, contentDescription = "بحث")
                     }
                 }
@@ -69,6 +102,7 @@ fun SearchScreen(
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(horizontal = 16.dp, vertical = 12.dp)
+                .focusRequester(focusRequester)
         )
 
         if (recentSearches.isNotEmpty() && state.query.isBlank() && !state.isLoading) {
@@ -82,7 +116,10 @@ fun SearchScreen(
                 items(recentSearches) { q ->
                     FilterChip(
                         selected = false,
-                        onClick = { onSearch(q) },
+                        onClick = {
+                            keyboardController?.hide()
+                            onSearch(q)
+                        },
                         label = { Text(q) },
                         shape = RoundedCornerShape(18.dp),
                         colors = FilterChipDefaults.filterChipColors(containerColor = ZoetSurfaceVariant)
@@ -116,7 +153,11 @@ fun SearchScreen(
                     modifier = Modifier.fillMaxSize()
                 ) {
                     items(state.items, key = { it.url }) { item ->
-                        PosterCard(item = item, onClick = { onItemClick(item) })
+                        PosterCard(
+                            item = item,
+                            onClick = { onItemClick(item) },
+                            onLongClick = { onToggleFavourite(item) }
+                        )
                     }
                 }
             }

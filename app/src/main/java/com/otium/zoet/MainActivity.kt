@@ -8,19 +8,27 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.viewModels
+import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.lazy.grid.rememberLazyGridState
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Bookmarks
 import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
-import androidx.compose.material3.NavigationBar
-import androidx.compose.material3.NavigationBarItem
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -31,8 +39,15 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.unit.dp
 import com.krmzi.app.RustApi
 import com.otium.zoet.data.AppUpdateInfo
 import com.otium.zoet.data.CatalogueItem
@@ -49,6 +64,7 @@ import com.otium.zoet.ui.screens.PlayerScreen
 import com.otium.zoet.ui.screens.SearchScreen
 import com.otium.zoet.ui.theme.ZoetBackground
 import com.otium.zoet.ui.theme.ZoetBorder
+import com.otium.zoet.ui.theme.ZoetSurfaceVariant
 import com.otium.zoet.ui.theme.ZoetTheme
 import kotlinx.coroutines.launch
 
@@ -101,7 +117,9 @@ private fun ZoetApp(
     val preferredQuality by viewModel.preferredQuality.collectAsState()
     val recentSearches by viewModel.recentSearches.collectAsState()
 
+    val homeGridState = rememberLazyGridState()
     var currentTab by remember { mutableStateOf(Tab.HOME) }
+    var searchFocusTrigger by remember { mutableIntStateOf(0) }
     var activeDetailItem by remember { mutableStateOf<CatalogueItem?>(null) }
 
     var playerTitle by remember { mutableStateOf<String?>(null) }
@@ -118,6 +136,7 @@ private fun ZoetApp(
     var isDownloadingUpdate by remember { mutableStateOf(false) }
 
     val context = LocalContext.current
+    val haptic = LocalHapticFeedback.current
     val scope = rememberCoroutineScope()
 
     LaunchedEffect(Unit) {
@@ -173,6 +192,12 @@ private fun ZoetApp(
             isLoading = playerLoading,
             error = playerError,
             onBack = { playerTitle = null },
+            onRetry = {
+                val item = currentPlayItem
+                if (item != null && currentEpisodeUrl.isNotEmpty()) {
+                    startPlayback(item, currentEpisodeUrl, playerTitle.orEmpty(), currentEpisodeNum, currentEpisodeTitle)
+                }
+            },
             onNextEpisode = {
                 val item = currentPlayItem
                 if (item != null && nextEp != null) {
@@ -213,27 +238,50 @@ private fun ZoetApp(
         containerColor = ZoetBackground,
         bottomBar = {
             if (activeDetailItem == null) {
-                Column {
-                    HorizontalDivider(color = ZoetBorder)
-                    NavigationBar(containerColor = ZoetBackground) {
-                        NavigationBarItem(
-                            selected = currentTab == Tab.HOME,
-                            onClick = { currentTab = Tab.HOME },
-                            icon = { Icon(Icons.Default.Home, contentDescription = "الرئيسية") },
-                            label = { Text("الرئيسية") }
-                        )
-                        NavigationBarItem(
-                            selected = currentTab == Tab.SEARCH,
-                            onClick = { currentTab = Tab.SEARCH },
-                            icon = { Icon(Icons.Default.Search, contentDescription = "البحث") },
-                            label = { Text("البحث") }
-                        )
-                        NavigationBarItem(
-                            selected = currentTab == Tab.LIBRARY,
-                            onClick = { currentTab = Tab.LIBRARY },
-                            icon = { Icon(Icons.Default.Bookmarks, contentDescription = "مكتبتي") },
-                            label = { Text("مكتبتي") }
-                        )
+                Surface(color = ZoetBackground) {
+                    Column {
+                        HorizontalDivider(color = ZoetBorder)
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(64.dp)
+                                .padding(horizontal = 12.dp),
+                            horizontalArrangement = Arrangement.SpaceEvenly,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            ZoetNavTab(
+                                label = "الرئيسية",
+                                icon = Icons.Default.Home,
+                                selected = currentTab == Tab.HOME,
+                                onClick = {
+                                    if (currentTab == Tab.HOME) {
+                                        scope.launch { homeGridState.animateScrollToItem(0) }
+                                    } else {
+                                        currentTab = Tab.HOME
+                                    }
+                                },
+                                modifier = Modifier.weight(1f)
+                            )
+                            ZoetNavTab(
+                                label = "البحث",
+                                icon = Icons.Default.Search,
+                                selected = currentTab == Tab.SEARCH,
+                                onClick = { currentTab = Tab.SEARCH },
+                                onLongClick = {
+                                    haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                                    currentTab = Tab.SEARCH
+                                    searchFocusTrigger++
+                                },
+                                modifier = Modifier.weight(1f)
+                            )
+                            ZoetNavTab(
+                                label = "مكتبتي",
+                                icon = Icons.Default.Bookmarks,
+                                selected = currentTab == Tab.LIBRARY,
+                                onClick = { currentTab = Tab.LIBRARY },
+                                modifier = Modifier.weight(1f)
+                            )
+                        }
                     }
                 }
             }
@@ -254,6 +302,7 @@ private fun ZoetApp(
                     lastWatchedEpisode = lastEp,
                     episodeProgress = episodeProgress,
                     onBack = { activeDetailItem = null },
+                    onRetry = { viewModel.loadDetail(detailItem) },
                     onToggleFavourite = { viewModel.toggleFavourite(it) },
                     onPlayMovie = { item ->
                         val streams = detailState.detail?.streams.orEmpty()
@@ -301,9 +350,13 @@ private fun ZoetApp(
                             HomeScreen(
                                 state = homeState,
                                 history = history,
+                                favourites = favourites,
+                                gridState = homeGridState,
                                 onSwitchKind = { viewModel.switchKind(it) },
                                 onLoadMore = { viewModel.loadHome(reset = false) },
                                 onRetry = { viewModel.loadHome(reset = true) },
+                                onToggleFavourite = { viewModel.toggleFavourite(it) },
+                                onRemoveHistory = { viewModel.removeHistory(it) },
                                 onItemClick = { item ->
                                     activeDetailItem = item
                                     viewModel.loadDetail(item)
@@ -314,8 +367,10 @@ private fun ZoetApp(
                     Tab.SEARCH -> SearchScreen(
                         state = searchState,
                         recentSearches = recentSearches,
+                        focusRequestTrigger = searchFocusTrigger,
                         onQueryChange = { viewModel.updateSearchQuery(it) },
                         onSearch = { viewModel.performSearch(it) },
+                        onToggleFavourite = { viewModel.toggleFavourite(it) },
                         onItemClick = { item ->
                             activeDetailItem = item
                             viewModel.loadDetail(item)
@@ -332,6 +387,43 @@ private fun ZoetApp(
                     )
                 }
             }
+        }
+    }
+}
+
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+private fun ZoetNavTab(
+    label: String,
+    icon: ImageVector,
+    selected: Boolean,
+    onClick: () -> Unit,
+    onLongClick: (() -> Unit)? = null,
+    modifier: Modifier = Modifier
+) {
+    Surface(
+        color = if (selected) ZoetSurfaceVariant else Color.Transparent,
+        shape = RoundedCornerShape(14.dp),
+        modifier = modifier
+            .padding(horizontal = 6.dp, vertical = 6.dp)
+            .clip(RoundedCornerShape(14.dp))
+            .combinedClickable(onClick = onClick, onLongClick = onLongClick)
+    ) {
+        Column(
+            modifier = Modifier.padding(vertical = 6.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.Center
+        ) {
+            Icon(
+                imageVector = icon,
+                contentDescription = label,
+                tint = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
+            )
+            Text(
+                text = label,
+                style = MaterialTheme.typography.labelSmall,
+                color = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
+            )
         }
     }
 }
