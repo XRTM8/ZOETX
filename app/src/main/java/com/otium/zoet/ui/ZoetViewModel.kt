@@ -163,8 +163,8 @@ class ZoetViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
-    suspend fun resolveStreams(url: String, server: String? = null): Result<List<StreamSource>> {
-        return repo.fetchEpisodeStreams(url, server)
+    suspend fun resolveStreams(url: String): Result<List<StreamSource>> {
+        return repo.fetchEpisodeStreams(url)
     }
 
     fun toggleFavourite(item: CatalogueItem) {

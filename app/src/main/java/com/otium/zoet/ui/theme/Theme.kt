@@ -5,13 +5,14 @@ import androidx.compose.material3.darkColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.graphics.Color
 
-val ZoetBackground = Color(0xFF0D0F12)
-val ZoetSurface = Color(0xFF161920)
-val ZoetSurfaceVariant = Color(0xFF1E222B)
+val ZoetBackground = Color(0xFF000000)
+val ZoetSurface = Color(0xFF0A0A0A)
+val ZoetSurfaceVariant = Color(0xFF141414)
+val ZoetBorder = Color(0xFF1F1F1F)
 val ZoetPrimary = Color(0xFFE5A00D)
-val ZoetOnPrimary = Color(0xFF0D0F12)
-val ZoetTextPrimary = Color(0xFFF3F4F6)
-val ZoetTextSecondary = Color(0xFF9CA3AF)
+val ZoetOnPrimary = Color(0xFF000000)
+val ZoetTextPrimary = Color(0xFFF5F5F5)
+val ZoetTextSecondary = Color(0xFF9E9E9E)
 val ZoetError = Color(0xFFEF4444)
 
 private val ZoetColorScheme = darkColorScheme(
@@ -23,6 +24,7 @@ private val ZoetColorScheme = darkColorScheme(
     onSurface = ZoetTextPrimary,
     surfaceVariant = ZoetSurfaceVariant,
     onSurfaceVariant = ZoetTextSecondary,
+    outline = ZoetBorder,
     error = ZoetError
 )
 

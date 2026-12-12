@@ -1,9 +1,7 @@
 package com.otium.zoet.ui.screens
 
 import android.app.Activity
-import android.content.Context
 import android.content.pm.ActivityInfo
-import android.media.AudioManager
 import android.view.ViewGroup
 import android.view.WindowManager
 import android.widget.FrameLayout
@@ -11,7 +9,6 @@ import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectTapGestures
-import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -43,7 +40,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -88,7 +84,7 @@ fun PlayerScreen(
     val context = LocalContext.current
     val lifecycleOwner = LocalLifecycleOwner.current
     var selectedIndex by remember(streams) { mutableIntStateOf(0) }
-    var showServerSheet by remember { mutableStateOf(false) }
+    var showQualitySheet by remember { mutableStateOf(false) }
     var isLocked by remember { mutableStateOf(false) }
     var resizeModeIndex by remember { mutableIntStateOf(0) }
     var speedIndex by remember { mutableIntStateOf(0) }
@@ -109,7 +105,7 @@ fun PlayerScreen(
 
     LaunchedEffect(gestureHint) {
         if (gestureHint != null) {
-            delay(900)
+            delay(800)
             gestureHint = null
         }
     }
@@ -171,9 +167,6 @@ fun PlayerScreen(
         exoPlayer.playWhenReady = true
     }
 
-    val audioManager = remember { context.getSystemService(Context.AUDIO_SERVICE) as AudioManager }
-    var brightness by remember { mutableFloatStateOf(0.5f) }
-
     Box(
         modifier = Modifier
             .fillMaxSize()
@@ -189,27 +182,6 @@ fun PlayerScreen(
                         gestureHint = if (isRight) "+10ث" else "-10ث"
                     }
                 )
-            }
-            .pointerInput(isLocked) {
-                if (isLocked) return@pointerInput
-                detectVerticalDragGestures { change, dragAmount ->
-                    val isRight = change.position.x > size.width / 2f
-                    if (isRight) {
-                        val maxVol = audioManager.getStreamMaxVolume(AudioManager.STREAM_MUSIC)
-                        val curVol = audioManager.getStreamVolume(AudioManager.STREAM_MUSIC)
-                        val step = if (dragAmount < 0) 1 else -1
-                        val nextVol = (curVol + step).coerceIn(0, maxVol)
-                        audioManager.setStreamVolume(AudioManager.STREAM_MUSIC, nextVol, 0)
-                        gestureHint = "الصوت ${(nextVol * 100 / maxVol.coerceAtLeast(1))}%"
-                    } else {
-                        val activity = context as? Activity
-                        brightness = (brightness - dragAmount / 600f).coerceIn(0.05f, 1f)
-                        activity?.window?.attributes = activity?.window?.attributes?.apply {
-                            screenBrightness = brightness
-                        }
-                        gestureHint = "السطوع ${(brightness * 100).toInt()}%"
-                    }
-                }
             }
     ) {
         if (streams.isNotEmpty()) {
@@ -266,8 +238,8 @@ fun PlayerScreen(
                         Icon(Icons.Default.AspectRatio, contentDescription = "نسبة العرض", tint = Color.White)
                     }
                     if (streams.size > 1) {
-                        IconButton(onClick = { showServerSheet = true }) {
-                            Icon(Icons.Default.Settings, contentDescription = "السيرفرات", tint = Color.White)
+                        IconButton(onClick = { showQualitySheet = true }) {
+                            Icon(Icons.Default.Settings, contentDescription = "الجودة", tint = Color.White)
                         }
                     }
                     IconButton(onClick = onEnterPip) {
@@ -291,7 +263,7 @@ fun PlayerScreen(
 
         gestureHint?.let { hint ->
             Surface(
-                color = Color.Black.copy(alpha = 0.7f),
+                color = Color.Black.copy(alpha = 0.75f),
                 shape = RoundedCornerShape(10.dp),
                 modifier = Modifier.align(Alignment.Center)
             ) {
@@ -311,15 +283,15 @@ fun PlayerScreen(
         }
     }
 
-    if (showServerSheet) {
-        ModalBottomSheet(onDismissRequest = { showServerSheet = false }, containerColor = ZoetSurface) {
+    if (showQualitySheet) {
+        ModalBottomSheet(onDismissRequest = { showQualitySheet = false }, containerColor = ZoetSurface) {
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(16.dp),
                 verticalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-                Text("اختر السيرفر", style = MaterialTheme.typography.titleMedium)
+                Text("اختر الجودة", style = MaterialTheme.typography.titleMedium)
                 Spacer(modifier = Modifier.height(4.dp))
                 streams.forEachIndexed { idx, source ->
                     Surface(
@@ -329,11 +301,11 @@ fun PlayerScreen(
                             .fillMaxWidth()
                             .clickable {
                                 selectedIndex = idx
-                                showServerSheet = false
+                                showQualitySheet = false
                             }
                     ) {
                         Text(
-                            text = source.label.ifEmpty { "سيرفر ${idx + 1}" },
+                            text = source.label.ifEmpty { "جودة ${idx + 1}" },
                             color = if (idx == selectedIndex) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurface,
                             modifier = Modifier.padding(14.dp)
                         )

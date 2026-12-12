@@ -44,7 +44,7 @@ import com.otium.zoet.ui.screens.LibraryScreen
 import com.otium.zoet.ui.screens.PlayerScreen
 import com.otium.zoet.ui.screens.SearchScreen
 import com.otium.zoet.ui.theme.ZoetBackground
-import com.otium.zoet.ui.theme.ZoetSurface
+import com.otium.zoet.ui.theme.ZoetBorder
 import com.otium.zoet.ui.theme.ZoetTheme
 import kotlinx.coroutines.launch
 
@@ -191,7 +191,9 @@ private fun ZoetApp(
         containerColor = ZoetBackground,
         bottomBar = {
             if (activeDetailItem == null) {
-                NavigationBar(containerColor = ZoetSurface) {
+                androidx.compose.foundation.layout.Column {
+                    androidx.compose.material3.HorizontalDivider(color = ZoetBorder)
+                    NavigationBar(containerColor = ZoetBackground) {
                     NavigationBarItem(
                         selected = currentTab == Tab.HOME,
                         onClick = { currentTab = Tab.HOME },
@@ -210,6 +212,7 @@ private fun ZoetApp(
                         icon = { Icon(Icons.Default.Bookmarks, contentDescription = "مكتبتي") },
                         label = { Text("مكتبتي") }
                     )
+                    }
                 }
             }
         }
@@ -271,6 +274,7 @@ private fun ZoetApp(
                             }
                             HomeScreen(
                                 state = homeState,
+                                history = history,
                                 onSwitchKind = { viewModel.switchKind(it) },
                                 onLoadMore = { viewModel.loadHome(reset = false) },
                                 onRetry = { viewModel.loadHome(reset = true) },
