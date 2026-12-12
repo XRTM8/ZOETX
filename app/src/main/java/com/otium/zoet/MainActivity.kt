@@ -8,7 +8,9 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.viewModels
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.background
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -16,8 +18,10 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -26,10 +30,8 @@ import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.Badge
 import androidx.compose.material3.BadgedBox
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -63,7 +65,7 @@ import com.otium.zoet.ui.screens.PlayerScreen
 import com.otium.zoet.ui.screens.SearchScreen
 import com.otium.zoet.ui.theme.ZoetBackground
 import com.otium.zoet.ui.theme.ZoetBorder
-import com.otium.zoet.ui.theme.ZoetSurfaceVariant
+import com.otium.zoet.ui.theme.ZoetSurface
 import com.otium.zoet.ui.theme.ZoetTheme
 import kotlinx.coroutines.launch
 
@@ -196,137 +198,162 @@ private fun ZoetAppShell(
         return
     }
 
-    Scaffold(
-        containerColor = ZoetBackground,
-        bottomBar = {
-            if (activeDetailItem == null) {
-                Surface(color = ZoetBackground) {
-                    Column {
-                        HorizontalDivider(color = ZoetBorder)
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .height(64.dp)
-                                .padding(horizontal = 12.dp),
-                            horizontalArrangement = Arrangement.SpaceEvenly,
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            ZoetNavTab(
-                                label = "الرئيسية",
-                                icon = Icons.Default.Home,
-                                selected = currentTab == Tab.HOME,
-                                onClick = {
-                                    if (currentTab == Tab.HOME) {
-                                        scope.launch { homeGridState.animateScrollToItem(0) }
-                                    } else {
-                                        currentTab = Tab.HOME
-                                    }
-                                },
-                                modifier = Modifier.weight(1f)
-                            )
-                            ZoetNavTab(
-                                label = "البحث",
-                                icon = Icons.Default.Search,
-                                selected = currentTab == Tab.SEARCH,
-                                onClick = { currentTab = Tab.SEARCH },
-                                onLongClick = {
-                                    haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                                    currentTab = Tab.SEARCH
-                                    searchFocusTrigger++
-                                },
-                                modifier = Modifier.weight(1f)
-                            )
-                            ZoetNavTab(
-                                label = "مكتبتي",
-                                icon = Icons.Default.Bookmarks,
-                                selected = currentTab == Tab.LIBRARY,
-                                showBadge = availableUpdate != null,
-                                onClick = { currentTab = Tab.LIBRARY },
-                                modifier = Modifier.weight(1f)
-                            )
-                        }
-                    }
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(ZoetBackground)
+            .statusBarsPadding()
+    ) {
+        val detailItem = activeDetailItem
+        if (detailItem != null) {
+            val isFav = favourites.any { it.url == detailItem.url || it.id == detailItem.id }
+            val lastEp = history.firstOrNull { it.url == detailItem.url || it.id == detailItem.id }?.episodeNumber ?: 0
+            DetailScreen(
+                state = detailState,
+                isFavourite = isFav,
+                lastWatchedEpisode = lastEp,
+                episodeProgress = episodeProgress,
+                onBack = { activeDetailItem = null },
+                onRetry = { viewModel.loadDetail(detailItem) },
+                onToggleFavourite = { viewModel.toggleFavourite(it) },
+                onPlayMovie = { item ->
+                    viewModel.startPlayback(
+                        item = item,
+                        targetUrl = item.url,
+                        title = item.title,
+                        preloadedStreams = detailState.detail?.streams.orEmpty(),
+                        preloadedSubtitles = detailState.detail?.subtitles.orEmpty()
+                    )
+                },
+                onPlayEpisode = { item, ep ->
+                    viewModel.startPlayback(
+                        item = item,
+                        targetUrl = ep.url,
+                        title = "${item.title} - ${ep.title.ifEmpty { "الحلقة ${ep.number}" }}",
+                        epNum = ep.number,
+                        epTitle = ep.title
+                    )
                 }
-            }
-        }
-    ) { innerPadding ->
-        Box(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(innerPadding)
-        ) {
-            val detailItem = activeDetailItem
-            if (detailItem != null) {
-                val isFav = favourites.any { it.url == detailItem.url || it.id == detailItem.id }
-                val lastEp = history.firstOrNull { it.url == detailItem.url || it.id == detailItem.id }?.episodeNumber ?: 0
-                DetailScreen(
-                    state = detailState,
-                    isFavourite = isFav,
-                    lastWatchedEpisode = lastEp,
-                    episodeProgress = episodeProgress,
-                    onBack = { activeDetailItem = null },
-                    onRetry = { viewModel.loadDetail(detailItem) },
+            )
+        } else {
+            when (currentTab) {
+                Tab.HOME -> HomeScreen(
+                    state = homeState,
+                    history = history,
+                    favourites = favourites,
+                    gridState = homeGridState,
+                    onSwitchKind = { viewModel.switchKind(it) },
+                    onLoadMore = { viewModel.loadHome(reset = false) },
+                    onRetry = { viewModel.loadHome(reset = true) },
                     onToggleFavourite = { viewModel.toggleFavourite(it) },
-                    onPlayMovie = { item ->
-                        viewModel.startPlayback(
-                            item = item,
-                            targetUrl = item.url,
-                            title = item.title,
-                            preloadedStreams = detailState.detail?.streams.orEmpty(),
-                            preloadedSubtitles = detailState.detail?.subtitles.orEmpty()
+                    onRemoveHistory = { viewModel.removeHistory(it) },
+                    onResumeHistory = { entry ->
+                        val item = CatalogueItem(
+                            id = entry.id,
+                            title = entry.title,
+                            poster = entry.poster,
+                            url = entry.url,
+                            kind = entry.kind
                         )
+                        if (entry.episodeUrl.isNotEmpty()) {
+                            val title = if (entry.episodeNumber > 0) {
+                                "${entry.title} - ${entry.episodeTitle.ifEmpty { "الحلقة ${entry.episodeNumber}" }}"
+                            } else entry.title
+                            viewModel.startPlayback(
+                                item = item,
+                                targetUrl = entry.episodeUrl,
+                                title = title,
+                                epNum = entry.episodeNumber,
+                                epTitle = entry.episodeTitle
+                            )
+                        } else {
+                            activeDetailItem = item
+                            viewModel.loadDetail(item)
+                        }
                     },
-                    onPlayEpisode = { item, ep ->
-                        viewModel.startPlayback(
-                            item = item,
-                            targetUrl = ep.url,
-                            title = "${item.title} - ${ep.title.ifEmpty { "الحلقة ${ep.number}" }}",
-                            epNum = ep.number,
-                            epTitle = ep.title
-                        )
+                    onItemClick = { item ->
+                        activeDetailItem = item
+                        viewModel.loadDetail(item)
                     }
                 )
-            } else {
-                when (currentTab) {
-                    Tab.HOME -> HomeScreen(
-                        state = homeState,
-                        history = history,
-                        favourites = favourites,
-                        gridState = homeGridState,
-                        onSwitchKind = { viewModel.switchKind(it) },
-                        onLoadMore = { viewModel.loadHome(reset = false) },
-                        onRetry = { viewModel.loadHome(reset = true) },
-                        onToggleFavourite = { viewModel.toggleFavourite(it) },
-                        onRemoveHistory = { viewModel.removeHistory(it) },
-                        onItemClick = { item ->
-                            activeDetailItem = item
-                            viewModel.loadDetail(item)
-                        }
+                Tab.SEARCH -> SearchScreen(
+                    state = searchState,
+                    recentSearches = recentSearches,
+                    focusRequestTrigger = searchFocusTrigger,
+                    onQueryChange = { viewModel.updateSearchQuery(it) },
+                    onSearch = { viewModel.performSearch(it) },
+                    onToggleFavourite = { viewModel.toggleFavourite(it) },
+                    onItemClick = { item ->
+                        activeDetailItem = item
+                        viewModel.loadDetail(item)
+                    }
+                )
+                Tab.LIBRARY -> LibraryScreen(
+                    favourites = favourites,
+                    history = history,
+                    availableUpdate = availableUpdate,
+                    preferredQuality = preferredQuality,
+                    onUpdateFound = { availableUpdate = it },
+                    onResetQuality = { viewModel.clearPreferredQuality() },
+                    onClearHistory = { viewModel.clearAllHistory() },
+                    onItemClick = { item ->
+                        activeDetailItem = item
+                        viewModel.loadDetail(item)
+                    }
+                )
+            }
+
+            // Unified single floating bottom navigation pill (no detached Search button)
+            Surface(
+                color = ZoetSurface.copy(alpha = 0.96f),
+                shape = RoundedCornerShape(30.dp),
+                border = BorderStroke(1.dp, ZoetBorder),
+                shadowElevation = 8.dp,
+                modifier = Modifier
+                    .align(Alignment.BottomCenter)
+                    .navigationBarsPadding()
+                    .padding(horizontal = 24.dp, vertical = 12.dp)
+                    .fillMaxWidth()
+            ) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 6.dp, vertical = 5.dp),
+                    horizontalArrangement = Arrangement.SpaceEvenly,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    ZoetNavTab(
+                        label = "الرئيسية",
+                        icon = Icons.Default.Home,
+                        selected = currentTab == Tab.HOME,
+                        onClick = {
+                            if (currentTab == Tab.HOME) {
+                                scope.launch { homeGridState.animateScrollToItem(0) }
+                            } else {
+                                currentTab = Tab.HOME
+                            }
+                        },
+                        modifier = Modifier.weight(1f)
                     )
-                    Tab.SEARCH -> SearchScreen(
-                        state = searchState,
-                        recentSearches = recentSearches,
-                        focusRequestTrigger = searchFocusTrigger,
-                        onQueryChange = { viewModel.updateSearchQuery(it) },
-                        onSearch = { viewModel.performSearch(it) },
-                        onToggleFavourite = { viewModel.toggleFavourite(it) },
-                        onItemClick = { item ->
-                            activeDetailItem = item
-                            viewModel.loadDetail(item)
-                        }
+                    ZoetNavTab(
+                        label = "البحث",
+                        icon = Icons.Default.Search,
+                        selected = currentTab == Tab.SEARCH,
+                        onClick = { currentTab = Tab.SEARCH },
+                        onLongClick = {
+                            haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                            currentTab = Tab.SEARCH
+                            searchFocusTrigger++
+                        },
+                        modifier = Modifier.weight(1f)
                     )
-                    Tab.LIBRARY -> LibraryScreen(
-                        favourites = favourites,
-                        history = history,
-                        availableUpdate = availableUpdate,
-                        preferredQuality = preferredQuality,
-                        onUpdateFound = { availableUpdate = it },
-                        onResetQuality = { viewModel.clearPreferredQuality() },
-                        onClearHistory = { viewModel.clearAllHistory() },
-                        onItemClick = { item ->
-                            activeDetailItem = item
-                            viewModel.loadDetail(item)
-                        }
+                    ZoetNavTab(
+                        label = "مكتبتي",
+                        icon = Icons.Default.Bookmarks,
+                        selected = currentTab == Tab.LIBRARY,
+                        showBadge = availableUpdate != null,
+                        onClick = { currentTab = Tab.LIBRARY },
+                        modifier = Modifier.weight(1f)
                     )
                 }
             }
@@ -346,35 +373,36 @@ private fun ZoetNavTab(
     modifier: Modifier = Modifier
 ) {
     Surface(
-        color = if (selected) ZoetSurfaceVariant else Color.Transparent,
-        shape = RoundedCornerShape(14.dp),
+        color = if (selected) MaterialTheme.colorScheme.primary else Color.Transparent,
+        shape = RoundedCornerShape(24.dp),
         modifier = modifier
-            .padding(horizontal = 6.dp, vertical = 6.dp)
-            .clip(RoundedCornerShape(14.dp))
+            .clip(RoundedCornerShape(24.dp))
             .combinedClickable(onClick = onClick, onLongClick = onLongClick)
     ) {
-        Column(
-            modifier = Modifier.padding(vertical = 6.dp),
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.Center
+        Row(
+            modifier = Modifier.padding(vertical = 10.dp, horizontal = 8.dp),
+            horizontalArrangement = Arrangement.Center,
+            verticalAlignment = Alignment.CenterVertically
         ) {
             BadgedBox(
                 badge = {
                     if (showBadge) {
-                        Badge(containerColor = MaterialTheme.colorScheme.primary)
+                        Badge(containerColor = if (selected) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.primary)
                     }
                 }
             ) {
                 Icon(
                     imageVector = icon,
                     contentDescription = label,
-                    tint = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
+                    tint = if (selected) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.size(20.dp)
                 )
             }
             Text(
                 text = label,
-                style = MaterialTheme.typography.labelSmall,
-                color = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
+                style = MaterialTheme.typography.labelMedium,
+                color = if (selected) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(start = 6.dp)
             )
         }
     }

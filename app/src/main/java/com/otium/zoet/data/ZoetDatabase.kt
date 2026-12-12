@@ -5,7 +5,7 @@ import android.content.Context
 import android.database.sqlite.SQLiteDatabase
 import android.database.sqlite.SQLiteOpenHelper
 
-class ZoetDatabase(context: Context) : SQLiteOpenHelper(context, "zoet.db", null, 1) {
+class ZoetDatabase(context: Context) : SQLiteOpenHelper(context, "zoet.db", null, 2) {
 
     override fun onCreate(db: SQLiteDatabase) {
         db.execSQL(
@@ -18,6 +18,7 @@ class ZoetDatabase(context: Context) : SQLiteOpenHelper(context, "zoet.db", null
                 source TEXT NOT NULL,
                 kind TEXT NOT NULL,
                 year TEXT NOT NULL,
+                rating TEXT NOT NULL DEFAULT '',
                 added_at INTEGER NOT NULL
             )
             """.trimIndent()
@@ -49,12 +50,16 @@ class ZoetDatabase(context: Context) : SQLiteOpenHelper(context, "zoet.db", null
         )
     }
 
-    override fun onUpgrade(db: SQLiteDatabase, oldVersion: Int, newVersion: Int) = Unit
+    override fun onUpgrade(db: SQLiteDatabase, oldVersion: Int, newVersion: Int) {
+        if (oldVersion < 2) {
+            runCatching { db.execSQL("ALTER TABLE favourites ADD COLUMN rating TEXT NOT NULL DEFAULT ''") }
+        }
+    }
 
     fun getFavourites(): List<CatalogueItem> {
         val list = mutableListOf<CatalogueItem>()
         readableDatabase.rawQuery(
-            "SELECT url, id, title, poster, source, kind, year FROM favourites ORDER BY added_at DESC",
+            "SELECT url, id, title, poster, source, kind, year, rating FROM favourites ORDER BY added_at DESC",
             null
         ).use { c ->
             while (c.moveToNext()) {
@@ -66,7 +71,8 @@ class ZoetDatabase(context: Context) : SQLiteOpenHelper(context, "zoet.db", null
                         poster = c.getString(3),
                         source = c.getString(4),
                         kind = c.getString(5),
-                        year = c.getString(6)
+                        year = c.getString(6),
+                        rating = c.getString(7)
                     )
                 )
             }
@@ -88,6 +94,7 @@ class ZoetDatabase(context: Context) : SQLiteOpenHelper(context, "zoet.db", null
                 put("source", item.source)
                 put("kind", item.kind)
                 put("year", item.year)
+                put("rating", item.rating)
                 put("added_at", System.currentTimeMillis())
             }
             db.insertWithOnConflict("favourites", null, cv, SQLiteDatabase.CONFLICT_REPLACE)

@@ -10,7 +10,8 @@ data class CatalogueItem(
     val url: String = "",
     val source: String = "",
     val kind: String = "series",
-    val year: String = ""
+    val year: String = "",
+    val rating: String = ""
 )
 
 @Serializable

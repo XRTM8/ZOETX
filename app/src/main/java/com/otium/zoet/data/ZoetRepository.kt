@@ -104,7 +104,9 @@ class ZoetRepository {
                 url = url,
                 source = "cinemana",
                 kind = resolvedKind,
-                year = obj["year"]?.jsonPrimitive?.contentOrNull.orEmpty()
+                year = obj["year"]?.jsonPrimitive?.contentOrNull.orEmpty(),
+                rating = obj["rating"]?.jsonPrimitive?.contentOrNull
+                    ?.takeIf { it != "0" && it != "0.0" }.orEmpty()
             )
         }
 
