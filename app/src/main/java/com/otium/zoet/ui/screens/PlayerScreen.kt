@@ -95,6 +95,7 @@ fun PlayerScreen(
     var resizeModeIndex by remember { mutableIntStateOf(0) }
     var audioBoostEnabled by remember { mutableStateOf(false) }
     var playbackFailed by remember(streams) { mutableStateOf(false) }
+    var appliedInitialSeek by remember(streams) { mutableStateOf(false) }
     var gestureHint by remember { mutableStateOf<String?>(null) }
 
     val resizeModes = listOf(
@@ -171,7 +172,12 @@ fun PlayerScreen(
 
     LaunchedEffect(streams, subtitles, selectedIndex) {
         val source = streams.getOrNull(selectedIndex) ?: return@LaunchedEffect
-        val pos = exoPlayer.currentPosition.coerceAtLeast(initialPositionMs).coerceAtLeast(0L)
+        val pos = if (!appliedInitialSeek) {
+            appliedInitialSeek = true
+            initialPositionMs.coerceAtLeast(0L)
+        } else {
+            exoPlayer.currentPosition.coerceAtLeast(0L)
+        }
         val subConfigs = subtitles.map { sub ->
             MediaItem.SubtitleConfiguration.Builder(Uri.parse(sub.url))
                 .setMimeType(MimeTypes.TEXT_VTT)

@@ -12,7 +12,9 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.CleaningServices
 import androidx.compose.material.icons.filled.DeleteOutline
@@ -62,6 +64,7 @@ fun SettingsSheet(
     preferredQuality: String?,
     hasHistory: Boolean,
     onUpdateFound: (AppUpdateInfo?) -> Unit,
+    onSelectQuality: (String?) -> Unit = {},
     onResetQuality: () -> Unit,
     onClearHistory: () -> Unit,
     onExportBackup: suspend () -> String = { "" },
@@ -111,6 +114,7 @@ fun SettingsSheet(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
+                .verticalScroll(rememberScrollState())
                 .padding(horizontal = 20.dp, vertical = 8.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
@@ -222,12 +226,18 @@ fun SettingsSheet(
                                 isChecking = true
                                 statusMessage = null
                                 scope.launch {
-                                    val info = UpdateChecker.checkForUpdate()
+                                    val result = UpdateChecker.checkForUpdateResult()
                                     isChecking = false
-                                    onUpdateFound(info)
-                                    if (info == null) {
-                                        statusMessage = "أنت تستخدم أحدث إصدار"
-                                    }
+                                    result
+                                        .onSuccess { info ->
+                                            onUpdateFound(info)
+                                            if (info == null) {
+                                                statusMessage = "أنت تستخدم أحدث إصدار"
+                                            }
+                                        }
+                                        .onFailure { err ->
+                                            statusMessage = "تعذر الفحص: ${err.message ?: "تحقق من الإنترنت"}"
+                                        }
                                 }
                             },
                             enabled = !isChecking,
@@ -264,6 +274,7 @@ fun SettingsSheet(
                 modifier = Modifier.fillMaxWidth()
             ) {
                 Column {
+                    val qualityOptions = listOf(null, "1080p", "720p", "480p", "360p")
                     SettingsRow(
                         icon = Icons.Default.HighQuality,
                         title = "الجودة المفضلة",
@@ -278,7 +289,11 @@ fun SettingsSheet(
                                 }
                             }
                         } else null,
-                        onClick = {}
+                        onClick = {
+                            val curIdx = qualityOptions.indexOf(preferredQuality).coerceAtLeast(0)
+                            val next = qualityOptions[(curIdx + 1) % qualityOptions.size]
+                            onSelectQuality(next)
+                        }
                     )
                     HorizontalDivider(color = ZoetBorder)
                     SettingsRow(

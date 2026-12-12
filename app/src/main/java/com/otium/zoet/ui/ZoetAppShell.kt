@@ -224,6 +224,9 @@ fun ZoetAppShell(
                     availableUpdate = availableUpdate,
                     preferredQuality = preferredQuality,
                     onUpdateFound = { availableUpdate = it },
+                    onSelectQuality = { q ->
+                        if (q == null) viewModel.clearPreferredQuality() else viewModel.savePreferredQuality(q)
+                    },
                     onResetQuality = { viewModel.clearPreferredQuality() },
                     onClearHistory = { viewModel.clearAllHistory() },
                     onExportBackup = { viewModel.exportBackupJson() },

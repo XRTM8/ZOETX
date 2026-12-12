@@ -30,14 +30,18 @@ object UpdateChecker {
     private const val RELEASES_URL = "https://api.github.com/repos/XRTM8/ZOETX/releases/latest"
     private val json = Json { ignoreUnknownKeys = true }
 
-    suspend fun checkForUpdate(): AppUpdateInfo? = withContext(Dispatchers.IO) {
+    suspend fun checkForUpdate(): AppUpdateInfo? = checkForUpdateResult().getOrNull()
+
+    suspend fun checkForUpdateResult(): Result<AppUpdateInfo?> = withContext(Dispatchers.IO) {
         runCatching {
             val conn = (URL(RELEASES_URL).openConnection() as HttpURLConnection).apply {
-                connectTimeout = 8000
-                readTimeout = 8000
+                connectTimeout = 10000
+                readTimeout = 10000
                 setRequestProperty("Accept", "application/vnd.github+json")
+                setRequestProperty("User-Agent", "ZOET-Android/${BuildConfig.VERSION_NAME}")
             }
-            if (conn.responseCode !in 200..299) return@runCatching null
+            val code = conn.responseCode
+            if (code !in 200..299) error("GitHub HTTP $code")
             val body = conn.inputStream.bufferedReader().use { it.readText() }
             val root = json.parseToJsonElement(body).jsonObject
             val tag = root["tag_name"]?.jsonPrimitive?.contentOrNull?.removePrefix("v")?.trim().orEmpty()
@@ -64,7 +68,7 @@ object UpdateChecker {
                 releaseNotes = notes,
                 sizeBytes = size
             )
-        }.getOrNull()
+        }
     }
 
     suspend fun downloadAndInstall(
@@ -92,6 +96,7 @@ object UpdateChecker {
                 connectTimeout = 15000
                 readTimeout = 30000
                 instanceFollowRedirects = true
+                setRequestProperty("User-Agent", "ZOET-Android/${BuildConfig.VERSION_NAME}")
             }
             if (conn.responseCode !in 200..299) return@runCatching false
 
