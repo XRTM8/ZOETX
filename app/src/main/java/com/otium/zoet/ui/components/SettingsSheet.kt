@@ -35,12 +35,16 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import java.util.Locale
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -59,7 +63,6 @@ import com.otium.zoet.data.UpdateChecker
 import com.otium.zoet.ui.theme.ZoetBorder
 import com.otium.zoet.ui.theme.ZoetSurface
 import com.otium.zoet.ui.theme.ZoetSurfaceVariant
-import kotlinx.coroutines.launch
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -81,8 +84,9 @@ fun SettingsSheet(
     var lastCrash by remember { mutableStateOf(CrashLog.read(context)) }
 
     var isChecking by remember { mutableStateOf(false) }
-    var isDownloading by remember { mutableStateOf(false) }
-    var downloadProgress by remember { mutableFloatStateOf(0f) }
+    val downloadState by UpdateChecker.downloadState.collectAsState()
+    val isDownloading = downloadState.isDownloading
+    val downloadProgress = downloadState.progress
     var statusMessage by remember { mutableStateOf<String?>(null) }
 
     val exportLauncher = rememberLauncherForActivityResult(
@@ -90,11 +94,15 @@ fun SettingsSheet(
     ) { uri ->
         if (uri != null) {
             scope.launch {
-                val data = onExportBackup()
-                runCatching {
-                    context.contentResolver.openOutputStream(uri)?.use { it.write(data.toByteArray()) }
+                val ok = withContext(NonCancellable) {
+                    runCatching {
+                        val data = onExportBackup()
+                        val stream = context.contentResolver.openOutputStream(uri)
+                            ?: error("تعذر فتح ملف التصدير")
+                        stream.use { it.write(data.toByteArray()) }
+                    }.isSuccess
                 }
-                statusMessage = "تم حفظ النسخة الاحتياطية"
+                statusMessage = if (ok) "تم حفظ النسخة الاحتياطية" else "تعذر حفظ النسخة الاحتياطية"
             }
         }
     }
@@ -104,10 +112,12 @@ fun SettingsSheet(
     ) { uri ->
         if (uri != null) {
             scope.launch {
-                val raw = runCatching {
-                    context.contentResolver.openInputStream(uri)?.bufferedReader()?.use { it.readText() }
-                }.getOrNull()
-                val ok = if (raw != null) onImportBackup(raw) else false
+                val ok = withContext(NonCancellable) {
+                    val raw = runCatching {
+                        context.contentResolver.openInputStream(uri)?.bufferedReader()?.use { it.readText() }
+                    }.getOrNull()
+                    if (raw != null) onImportBackup(raw) else false
+                }
                 statusMessage = if (ok) "تمت استعادة المكتبة بنجاح" else "ملف النسخة الاحتياطية غير صالح"
             }
         }
@@ -202,28 +212,23 @@ fun SettingsSheet(
                         } else {
                             val sizeLabel = if (availableUpdate.sizeBytes > 0L) {
                                 val mb = availableUpdate.sizeBytes / (1024.0 * 1024.0)
-                                " (${String.format("%.1f", mb)} MB)"
+                                " (${String.format(Locale.US, "%.1f", mb)} MB)"
                             } else ""
                             Button(
                                 onClick = {
-                                    isDownloading = true
-                                    downloadProgress = 0f
                                     statusMessage = null
-                                    scope.launch {
-                                        val ok = UpdateChecker.downloadAndInstall(
-                                            context = context,
-                                            url = availableUpdate.downloadUrl,
-                                            onProgress = { downloadProgress = it }
-                                        )
-                                        isDownloading = false
-                                        if (!ok) {
-                                            statusMessage = "اسمح بتثبيت التطبيقات ثم أعد المحاولة"
-                                        }
-                                    }
+                                    UpdateChecker.startDownload(context, availableUpdate.downloadUrl)
                                 },
                                 modifier = Modifier.fillMaxWidth()
                             ) {
                                 Text("تنزيل وتثبيت$sizeLabel")
+                            }
+                            downloadState.statusMessage?.let { msg ->
+                                Text(
+                                    text = msg,
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.error
+                                )
                             }
                         }
                     } else {

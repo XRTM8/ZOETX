@@ -104,4 +104,53 @@ class ZoetCoreTests {
         assertEquals(1, detail.subtitles.size)
         assertEquals("العربية", detail.subtitles[0].label)
     }
+
+    @Test
+    fun `version comparison handles prerelease tags`() {
+        assertTrue(UpdateChecker.isNewerVersion("1.3.1-beta1", "1.3.0"))
+        assertTrue(UpdateChecker.isNewerVersion("1.3.6", "1.3.6-rc1"))
+        assertFalse(UpdateChecker.isNewerVersion("1.3.6-rc1", "1.3.6"))
+    }
+
+    @Test
+    fun `trusted download url allows only github https hosts`() {
+        assertTrue(UpdateChecker.isTrustedDownloadUrl("https://github.com/XRTM8/ZOETX/releases/download/v1.3.6/app.apk"))
+        assertTrue(UpdateChecker.isTrustedDownloadUrl("https://objects.githubusercontent.com/some/path.apk"))
+        assertFalse(UpdateChecker.isTrustedDownloadUrl("http://github.com/XRTM8/ZOETX/releases/download/v1.3.6/app.apk"))
+        assertFalse(UpdateChecker.isTrustedDownloadUrl("https://evil.example.com/app.apk"))
+    }
+
+    @Test
+    fun `4k and uhd streams sort above 1080p`() {
+        val raw = """
+            {
+              "title": "فيلم 4K",
+              "directStreams": [
+                {"quality": "720p", "url": "https://cdn.example.com/720.mp4"},
+                {"quality": "4K", "url": "https://cdn.example.com/4k.mp4"},
+                {"quality": "1080p", "url": "https://cdn.example.com/1080.mp4"}
+              ]
+            }
+        """.trimIndent()
+        val detail = ZoetRepository().parseDetail(raw)
+        assertEquals(listOf("4K", "1080p", "720p"), detail.streams.map { it.label })
+    }
+
+    @Test
+    fun `catalogue parsing skips malformed entries and preserves series mediaType`() {
+        val raw = """
+            {
+              "page": 1,
+              "hasNext": false,
+              "results": [
+                null,
+                "invalid",
+                {"url": "cinemana:10", "title": "مسلسل", "mediaType": "series"}
+              ]
+            }
+        """.trimIndent()
+        val page = ZoetRepository().parseCataloguePage(raw, "movies", 1)
+        assertEquals(1, page.items.size)
+        assertEquals("series", page.items[0].kind)
+    }
 }

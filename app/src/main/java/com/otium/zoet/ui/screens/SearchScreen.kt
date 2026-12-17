@@ -7,6 +7,9 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.asPaddingValues
+import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.grid.GridCells
@@ -73,10 +76,17 @@ fun SearchScreen(
 
     val shouldLoadMore by remember(state.items.size, state.hasNext, state.isAppending) {
         derivedStateOf {
-            val lastVisible = gridState.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: 0
-            state.hasNext && !state.isAppending && state.items.isNotEmpty() && lastVisible >= state.items.size - 6
+            val info = gridState.layoutInfo
+            val lastVisible = info.visibleItemsInfo.lastOrNull()?.index ?: 0
+            state.hasNext &&
+                !state.isAppending &&
+                state.items.isNotEmpty() &&
+                info.totalItemsCount > 0 &&
+                lastVisible >= (info.totalItemsCount - 6).coerceAtLeast(0)
         }
     }
+
+    var lastAutoSearched by remember { mutableStateOf(state.query.trim()) }
 
     LaunchedEffect(shouldLoadMore) {
         if (shouldLoadMore) onLoadMore()
@@ -92,8 +102,9 @@ fun SearchScreen(
 
     LaunchedEffect(state.query) {
         val trimmed = state.query.trim()
-        if (trimmed.length >= 2) {
+        if (trimmed.length >= 2 && trimmed != lastAutoSearched) {
             delay(450)
+            lastAutoSearched = trimmed
             onSearch(null)
         }
     }
@@ -182,14 +193,19 @@ fun SearchScreen(
 
                 LazyVerticalGrid(
                     state = gridState,
-                    columns = GridCells.Fixed(2),
-                    contentPadding = PaddingValues(start = 14.dp, end = 14.dp, top = 8.dp, bottom = 96.dp),
+                    columns = GridCells.Adaptive(minSize = 156.dp),
+                    contentPadding = PaddingValues(
+                        start = 14.dp,
+                        end = 14.dp,
+                        top = 8.dp,
+                        bottom = 96.dp + WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
+                    ),
                     horizontalArrangement = Arrangement.spacedBy(12.dp),
                     verticalArrangement = Arrangement.spacedBy(16.dp),
                     modifier = Modifier.fillMaxSize()
                 ) {
                     if (showSuggestions) {
-                        item(span = { GridItemSpan(2) }) {
+                        item(span = { GridItemSpan(maxLineSpan) }) {
                             Text(
                                 text = "مقترح لك",
                                 style = MaterialTheme.typography.titleSmall,

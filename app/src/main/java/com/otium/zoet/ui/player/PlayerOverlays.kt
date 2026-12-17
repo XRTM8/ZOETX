@@ -73,7 +73,14 @@ fun BoxScope.PlayerTopBar(
             IconButton(onClick = onBack) {
                 Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "رجوع", tint = Color.White)
             }
-            Text(text = title, color = Color.White, style = MaterialTheme.typography.titleSmall)
+            Text(
+                text = title,
+                color = Color.White,
+                style = MaterialTheme.typography.titleSmall,
+                maxLines = 1,
+                overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f)
+            )
         }
         Row {
             IconButton(onClick = onToggleAudioBoost) {

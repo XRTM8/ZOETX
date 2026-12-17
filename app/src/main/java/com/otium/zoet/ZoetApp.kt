@@ -26,12 +26,15 @@ class ZoetApp : Application(), ImageLoaderFactory {
             .retryOnConnectionFailure(true)
             .connectTimeout(8, TimeUnit.SECONDS)
             .readTimeout(12, TimeUnit.SECONDS)
+            .callTimeout(20, TimeUnit.SECONDS)
             .addInterceptor { chain ->
-                val req = chain.request().newBuilder()
+                val original = chain.request()
+                val builder = original.newBuilder()
                     .header("User-Agent", "Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36 Chrome/126.0 Mobile Safari/537.36")
-                    .header("Referer", "https://cinemana.shabakaty.com/")
-                    .build()
-                chain.proceed(req)
+                if (original.url.host.endsWith("shabakaty.com", ignoreCase = true)) {
+                    builder.header("Referer", "https://cinemana.shabakaty.com/")
+                }
+                chain.proceed(builder.build())
             }
             .build()
 

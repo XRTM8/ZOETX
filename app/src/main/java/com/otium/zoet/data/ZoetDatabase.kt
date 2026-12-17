@@ -5,7 +5,24 @@ import android.content.Context
 import android.database.sqlite.SQLiteDatabase
 import android.database.sqlite.SQLiteOpenHelper
 
-class ZoetDatabase(context: Context) : SQLiteOpenHelper(context, "zoet.db", null, 2) {
+class ZoetDatabase private constructor(context: Context) :
+    SQLiteOpenHelper(context.applicationContext, "zoet.db", null, 3) {
+
+    companion object {
+        @Volatile
+        private var instance: ZoetDatabase? = null
+
+        fun getInstance(context: Context): ZoetDatabase {
+            return instance ?: synchronized(this) {
+                instance ?: ZoetDatabase(context.applicationContext).also { instance = it }
+            }
+        }
+    }
+
+    override fun onConfigure(db: SQLiteDatabase) {
+        super.onConfigure(db)
+        db.enableWriteAheadLogging()
+    }
 
     override fun onCreate(db: SQLiteDatabase) {
         db.execSQL(
@@ -48,12 +65,31 @@ class ZoetDatabase(context: Context) : SQLiteOpenHelper(context, "zoet.db", null
             )
             """.trimIndent()
         )
+        createIndices(db)
     }
 
     override fun onUpgrade(db: SQLiteDatabase, oldVersion: Int, newVersion: Int) {
-        if (oldVersion < 2) {
-            runCatching { db.execSQL("ALTER TABLE favourites ADD COLUMN rating TEXT NOT NULL DEFAULT ''") }
+        if (oldVersion < 2 && !hasColumn(db, "favourites", "rating")) {
+            db.execSQL("ALTER TABLE favourites ADD COLUMN rating TEXT NOT NULL DEFAULT ''")
         }
+        if (oldVersion < 3) {
+            createIndices(db)
+        }
+    }
+
+    private fun createIndices(db: SQLiteDatabase) {
+        db.execSQL("CREATE INDEX IF NOT EXISTS idx_favourites_added_at ON favourites(added_at DESC)")
+        db.execSQL("CREATE INDEX IF NOT EXISTS idx_history_updated_at ON history(updated_at DESC)")
+    }
+
+    private fun hasColumn(db: SQLiteDatabase, table: String, column: String): Boolean {
+        db.rawQuery("PRAGMA table_info($table)", null).use { c ->
+            val nameIdx = c.getColumnIndex("name")
+            while (c.moveToNext()) {
+                if (nameIdx >= 0 && c.getString(nameIdx) == column) return true
+            }
+        }
+        return false
     }
 
     fun getFavourites(): List<CatalogueItem> {
@@ -82,29 +118,37 @@ class ZoetDatabase(context: Context) : SQLiteOpenHelper(context, "zoet.db", null
 
     fun toggleFavourite(item: CatalogueItem) {
         val db = writableDatabase
-        val exists = db.rawQuery("SELECT 1 FROM favourites WHERE url = ?", arrayOf(item.url)).use { it.moveToFirst() }
-        if (exists) {
-            db.delete("favourites", "url = ?", arrayOf(item.url))
-        } else {
-            val cv = ContentValues().apply {
-                put("url", item.url)
-                put("id", item.id)
-                put("title", item.title)
-                put("poster", item.poster)
-                put("source", item.source)
-                put("kind", item.kind)
-                put("year", item.year)
-                put("rating", item.rating)
-                put("added_at", System.currentTimeMillis())
+        db.beginTransaction()
+        try {
+            val exists = db.rawQuery("SELECT 1 FROM favourites WHERE url = ?", arrayOf(item.url)).use { it.moveToFirst() }
+            if (exists) {
+                db.delete("favourites", "url = ?", arrayOf(item.url))
+            } else {
+                db.insertWithOnConflict("favourites", null, favouriteValues(item), SQLiteDatabase.CONFLICT_REPLACE)
             }
-            db.insertWithOnConflict("favourites", null, cv, SQLiteDatabase.CONFLICT_REPLACE)
+            db.setTransactionSuccessful()
+        } finally {
+            db.endTransaction()
         }
     }
 
-    fun getHistory(): List<HistoryEntry> {
+    private fun favouriteValues(item: CatalogueItem): ContentValues = ContentValues().apply {
+        put("url", item.url)
+        put("id", item.id)
+        put("title", item.title)
+        put("poster", item.poster)
+        put("source", item.source)
+        put("kind", item.kind)
+        put("year", item.year)
+        put("rating", item.rating)
+        put("added_at", System.currentTimeMillis())
+    }
+
+    fun getHistory(limit: Int = 60): List<HistoryEntry> {
         val list = mutableListOf<HistoryEntry>()
+        val limitClause = if (limit > 0) " LIMIT $limit" else ""
         readableDatabase.rawQuery(
-            "SELECT url, id, title, poster, kind, episode_number, episode_title, episode_url, position_ms, duration_ms, updated_at FROM history ORDER BY updated_at DESC LIMIT 60",
+            "SELECT url, id, title, poster, kind, episode_number, episode_title, episode_url, position_ms, duration_ms, updated_at FROM history ORDER BY updated_at DESC$limitClause",
             null
         ).use { c ->
             while (c.moveToNext()) {
@@ -128,9 +172,27 @@ class ZoetDatabase(context: Context) : SQLiteOpenHelper(context, "zoet.db", null
         return list
     }
 
-    fun saveHistory(entry: HistoryEntry) {
+    fun saveHistory(entry: HistoryEntry, preserveTimestamp: Boolean = false) {
         val db = writableDatabase
-        val now = System.currentTimeMillis()
+        db.beginTransaction()
+        try {
+            saveHistoryInternal(db, entry, preserveTimestamp)
+            db.setTransactionSuccessful()
+        } finally {
+            db.endTransaction()
+        }
+    }
+
+    private fun saveHistoryInternal(
+        db: SQLiteDatabase,
+        entry: HistoryEntry,
+        preserveTimestamp: Boolean
+    ) {
+        val timestamp = if (preserveTimestamp && entry.updatedAt > 0L) {
+            entry.updatedAt
+        } else {
+            System.currentTimeMillis()
+        }
         val cv = ContentValues().apply {
             put("url", entry.url)
             put("id", entry.id)
@@ -142,7 +204,7 @@ class ZoetDatabase(context: Context) : SQLiteOpenHelper(context, "zoet.db", null
             put("episode_url", entry.episodeUrl)
             put("position_ms", entry.positionMs)
             put("duration_ms", entry.durationMs)
-            put("updated_at", now)
+            put("updated_at", timestamp)
         }
         db.insertWithOnConflict("history", null, cv, SQLiteDatabase.CONFLICT_REPLACE)
 
@@ -156,13 +218,40 @@ class ZoetDatabase(context: Context) : SQLiteOpenHelper(context, "zoet.db", null
         }
     }
 
+    fun importBackup(favourites: List<CatalogueItem>, history: List<HistoryEntry>) {
+        val db = writableDatabase
+        db.beginTransaction()
+        try {
+            favourites.asReversed().forEach { item ->
+                if (item.url.isNotBlank()) {
+                    db.insertWithOnConflict("favourites", null, favouriteValues(item), SQLiteDatabase.CONFLICT_IGNORE)
+                }
+            }
+            history.asReversed().forEach { entry ->
+                if (entry.url.isNotBlank()) {
+                    saveHistoryInternal(db, entry, preserveTimestamp = true)
+                }
+            }
+            db.setTransactionSuccessful()
+        } finally {
+            db.endTransaction()
+        }
+    }
+
     fun removeHistory(url: String) {
         writableDatabase.delete("history", "url = ?", arrayOf(url))
     }
 
     fun clearAllHistory() {
-        writableDatabase.execSQL("DELETE FROM history")
-        writableDatabase.execSQL("DELETE FROM episode_progress")
+        val db = writableDatabase
+        db.beginTransaction()
+        try {
+            db.execSQL("DELETE FROM history")
+            db.execSQL("DELETE FROM episode_progress")
+            db.setTransactionSuccessful()
+        } finally {
+            db.endTransaction()
+        }
     }
 
     fun getEpisodeProgress(): Map<String, Float> {

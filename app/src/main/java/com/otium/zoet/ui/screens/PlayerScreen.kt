@@ -1,9 +1,11 @@
 package com.otium.zoet.ui.screens
 
 import android.net.Uri
+import android.os.Build
 import android.view.View
 import android.view.ViewGroup
 import android.widget.FrameLayout
+import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
 import androidx.annotation.OptIn
 import androidx.compose.foundation.background
@@ -31,7 +33,10 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
+import androidx.core.app.PictureInPictureModeChangedInfo
+import androidx.core.util.Consumer
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -82,23 +87,58 @@ fun PlayerScreen(
 ) {
     val context = LocalContext.current
     val haptic = LocalHapticFeedback.current
+    val currentOnSavePosition by rememberUpdatedState(onSavePosition)
+    val currentOnNextEpisode by rememberUpdatedState(onNextEpisode)
 
     val initialIdx = remember(streams, preferredQuality) {
         if (preferredQuality.isNullOrBlank()) 0
         else streams.indexOfFirst { it.label.equals(preferredQuality, ignoreCase = true) }.coerceAtLeast(0)
     }
     var selectedIndex by remember(streams) { mutableIntStateOf(initialIdx) }
+    var userSelectedQuality by remember(streams) { mutableStateOf(false) }
+    var triedIndices by remember(streams) { mutableStateOf(emptySet<Int>()) }
+    var retryNonce by remember { mutableIntStateOf(0) }
     var showQualitySheet by remember { mutableStateOf(false) }
     var isLocked by remember { mutableStateOf(false) }
     var controlsVisible by remember { mutableStateOf(true) }
     var subtitlesEnabled by remember { mutableStateOf(true) }
     var showNextOverlay by remember { mutableStateOf(false) }
     var nextOverlayDismissed by remember(streams, title) { mutableStateOf(false) }
-    var resizeModeIndex by remember(initialResizeMode) { mutableIntStateOf(initialResizeMode.coerceIn(0, 2)) }
+    var resizeModeIndex by remember { mutableIntStateOf(initialResizeMode.coerceIn(0, 2)) }
+    var userChangedResize by remember { mutableStateOf(false) }
     var audioBoostEnabled by remember { mutableStateOf(false) }
     var playbackFailed by remember(streams) { mutableStateOf(false) }
     var appliedInitialSeek by remember(streams) { mutableStateOf(false) }
     var gestureHint by remember { mutableStateOf<String?>(null) }
+
+    val activity = context as? ComponentActivity
+    var isInPip by remember {
+        mutableStateOf(
+            Build.VERSION.SDK_INT >= Build.VERSION_CODES.N &&
+                activity?.isInPictureInPictureMode == true
+        )
+    }
+
+    DisposableEffect(activity) {
+        if (activity == null) return@DisposableEffect onDispose {}
+        val listener = Consumer<PictureInPictureModeChangedInfo> { info ->
+            isInPip = info.isInPictureInPictureMode
+        }
+        activity.addOnPictureInPictureModeChangedListener(listener)
+        onDispose { activity.removeOnPictureInPictureModeChangedListener(listener) }
+    }
+
+    LaunchedEffect(initialIdx) {
+        if (!userSelectedQuality && !appliedInitialSeek) {
+            selectedIndex = initialIdx
+        }
+    }
+
+    LaunchedEffect(initialResizeMode) {
+        if (!userChangedResize) {
+            resizeModeIndex = initialResizeMode.coerceIn(0, 2)
+        }
+    }
 
     val resizeModes = listOf(
         AspectRatioFrameLayout.RESIZE_MODE_FIT,
@@ -110,12 +150,13 @@ fun PlayerScreen(
     BackHandler(enabled = !isLocked, onBack = onBack)
 
     val exoPlayer = remember { ExoPlayerFactory.create(context) }
+    var audioSessionId by remember(exoPlayer) { mutableIntStateOf(exoPlayer.audioSessionId) }
 
-    PlayerSystemUi(exoPlayer = exoPlayer, onSavePosition = onSavePosition)
+    PlayerSystemUi(exoPlayer = exoPlayer, onSavePosition = currentOnSavePosition)
 
-    DisposableEffect(exoPlayer, audioBoostEnabled) {
+    DisposableEffect(exoPlayer, audioBoostEnabled, audioSessionId) {
         val enhancer = if (audioBoostEnabled) {
-            ExoPlayerFactory.attachLoudnessEnhancer(exoPlayer.audioSessionId)
+            ExoPlayerFactory.attachLoudnessEnhancer(audioSessionId)
         } else null
         onDispose { runCatching { enhancer?.release() } }
     }
@@ -127,11 +168,13 @@ fun PlayerScreen(
         }
     }
 
-    LaunchedEffect(exoPlayer, hasNextEpisode, nextOverlayDismissed) {
-        while (hasNextEpisode && !nextOverlayDismissed) {
-            val dur = exoPlayer.duration
-            val pos = exoPlayer.currentPosition
-            showNextOverlay = dur > 30_000L && pos > 0L && (dur - pos) <= 15_000L
+    LaunchedEffect(exoPlayer, hasNextEpisode, nextOverlayDismissed, isInPip) {
+        while (hasNextEpisode && !nextOverlayDismissed && !isInPip) {
+            if (exoPlayer.playbackState != Player.STATE_IDLE) {
+                val dur = exoPlayer.duration
+                val pos = exoPlayer.currentPosition
+                showNextOverlay = dur > 30_000L && pos > 0L && (dur - pos) <= 15_000L
+            }
             delay(1000)
         }
         showNextOverlay = false
@@ -141,7 +184,7 @@ fun PlayerScreen(
         while (true) {
             delay(10_000)
             if (exoPlayer.isPlaying) {
-                onSavePosition(exoPlayer.currentPosition, exoPlayer.duration.coerceAtLeast(0L))
+                currentOnSavePosition(exoPlayer.currentPosition, exoPlayer.duration.coerceAtLeast(0L))
             }
         }
     }
@@ -155,14 +198,26 @@ fun PlayerScreen(
 
     DisposableEffect(exoPlayer, hasNextEpisode, streams) {
         val listener = object : Player.Listener {
+            override fun onAudioSessionIdChanged(newSessionId: Int) {
+                audioSessionId = newSessionId
+            }
+
             override fun onPlaybackStateChanged(playbackState: Int) {
-                if (playbackState == Player.STATE_ENDED && hasNextEpisode) onNextEpisode()
+                if (playbackState == Player.STATE_READY) {
+                    appliedInitialSeek = true
+                }
+                if (playbackState == Player.STATE_ENDED && hasNextEpisode) {
+                    currentOnNextEpisode()
+                }
             }
 
             override fun onPlayerError(error: PlaybackException) {
-                if (selectedIndex + 1 < streams.size) {
-                    selectedIndex += 1
-                    gestureHint = "تبديل تلقائي إلى ${streams[selectedIndex].label}"
+                val updatedTried = triedIndices + selectedIndex
+                triedIndices = updatedTried
+                val nextIndex = streams.indices.firstOrNull { it !in updatedTried }
+                if (nextIndex != null) {
+                    selectedIndex = nextIndex
+                    gestureHint = "تبديل تلقائي إلى ${streams[nextIndex].label}"
                 } else {
                     playbackFailed = true
                 }
@@ -172,26 +227,25 @@ fun PlayerScreen(
         onDispose { exoPlayer.removeListener(listener) }
     }
 
-    LaunchedEffect(streams, subtitles, selectedIndex) {
+    LaunchedEffect(streams, subtitles, selectedIndex, retryNonce) {
         val source = streams.getOrNull(selectedIndex) ?: return@LaunchedEffect
         if (!source.url.startsWith("http", ignoreCase = true)) {
             playbackFailed = true
             return@LaunchedEffect
         }
         val pos = if (!appliedInitialSeek) {
-            appliedInitialSeek = true
             initialPositionMs.coerceAtLeast(0L)
         } else {
             runCatching { exoPlayer.currentPosition.coerceAtLeast(0L) }.getOrDefault(0L)
         }
-        val subConfigs = subtitles.mapNotNull { sub ->
-            if (!sub.url.startsWith("http", ignoreCase = true)) return@mapNotNull null
-            MediaItem.SubtitleConfiguration.Builder(Uri.parse(sub.url))
-                .setMimeType(MimeTypes.TEXT_VTT)
+        val subConfigs = subtitles.mapIndexedNotNull { idx, sub ->
+            if (!sub.url.startsWith("http", ignoreCase = true)) return@mapIndexedNotNull null
+            val builder = MediaItem.SubtitleConfiguration.Builder(Uri.parse(sub.url))
+                .setMimeType(subtitleMimeType(sub.url))
                 .setLanguage(sub.lang)
                 .setLabel(sub.label)
-                .setSelectionFlags(C.SELECTION_FLAG_DEFAULT)
-                .build()
+            if (idx == 0) builder.setSelectionFlags(C.SELECTION_FLAG_DEFAULT)
+            builder.build()
         }
         val mediaItem = MediaItem.Builder()
             .setUri(source.url)
@@ -207,13 +261,14 @@ fun PlayerScreen(
         modifier = Modifier
             .fillMaxSize()
             .background(Color.Black)
-            .pointerInput(isLocked) {
-                if (isLocked) return@pointerInput
+            .pointerInput(isLocked, isInPip) {
+                if (isLocked || isInPip) return@pointerInput
                 detectTapGestures(
                     onDoubleTap = { offset ->
                         val isRight = offset.x > size.width / 2f
                         val delta = if (isRight) 10_000L else -10_000L
-                        exoPlayer.seekTo((exoPlayer.currentPosition + delta).coerceAtLeast(0L))
+                        val maxDuration = exoPlayer.duration.takeIf { it > 0L } ?: Long.MAX_VALUE
+                        exoPlayer.seekTo((exoPlayer.currentPosition + delta).coerceIn(0L, maxDuration))
                         gestureHint = if (isRight) "+10ث" else "-10ث"
                     }
                 )
@@ -255,14 +310,16 @@ fun PlayerScreen(
                 },
                 update = { view ->
                     view.resizeMode = resizeModes[resizeModeIndex]
-                    view.useController = !isLocked
-                    view.findViewById<View>(androidx.media3.ui.R.id.exo_settings)?.visibility = View.GONE
+                    view.useController = !isLocked && !isInPip
+                },
+                onRelease = { view ->
+                    view.player = null
                 },
                 modifier = Modifier.fillMaxSize()
             )
         }
 
-        if (!isLocked && controlsVisible) {
+        if (!isInPip && !isLocked && controlsVisible) {
             PlayerTopBar(
                 title = title,
                 audioBoostEnabled = audioBoostEnabled,
@@ -279,9 +336,10 @@ fun PlayerScreen(
                     subtitlesEnabled = !subtitlesEnabled
                     gestureHint = if (subtitlesEnabled) "الترجمة مفعلة" else "الترجمة متوقفة"
                 },
-                onNextEpisode = onNextEpisode,
+                onNextEpisode = currentOnNextEpisode,
                 onCycleResize = {
                     val next = (resizeModeIndex + 1) % resizeModes.size
+                    userChangedResize = true
                     resizeModeIndex = next
                     onSelectResizeMode(next)
                     gestureHint = resizeLabels[next]
@@ -293,7 +351,7 @@ fun PlayerScreen(
                     isLocked = true
                 }
             )
-        } else if (isLocked) {
+        } else if (!isInPip && isLocked) {
             IconButton(
                 onClick = { isLocked = false },
                 modifier = Modifier
@@ -304,9 +362,9 @@ fun PlayerScreen(
             }
         }
 
-        if (showNextOverlay && hasNextEpisode && !isLocked) {
+        if (!isInPip && showNextOverlay && hasNextEpisode && !isLocked) {
             NextEpisodeOverlay(
-                onNext = onNextEpisode,
+                onNext = currentOnNextEpisode,
                 onDismiss = {
                     nextOverlayDismissed = true
                     showNextOverlay = false
@@ -314,18 +372,20 @@ fun PlayerScreen(
             )
         }
 
-        gestureHint?.let { hint ->
-            Surface(
-                color = Color.Black.copy(alpha = 0.75f),
-                shape = RoundedCornerShape(10.dp),
-                modifier = Modifier.align(Alignment.Center)
-            ) {
-                Text(
-                    text = hint,
-                    color = Color.White,
-                    style = MaterialTheme.typography.titleMedium,
-                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp)
-                )
+        if (!isInPip) {
+            gestureHint?.let { hint ->
+                Surface(
+                    color = Color.Black.copy(alpha = 0.75f),
+                    shape = RoundedCornerShape(10.dp),
+                    modifier = Modifier.align(Alignment.Center)
+                ) {
+                    Text(
+                        text = hint,
+                        color = Color.White,
+                        style = MaterialTheme.typography.titleMedium,
+                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp)
+                    )
+                }
             }
         }
 
@@ -340,6 +400,8 @@ fun PlayerScreen(
                 Spacer(modifier = Modifier.height(12.dp))
                 Button(onClick = {
                     playbackFailed = false
+                    triedIndices = emptySet()
+                    retryNonce += 1
                     onRetry()
                 }) {
                     Text("إعادة المحاولة")
@@ -353,11 +415,22 @@ fun PlayerScreen(
             streams = streams,
             selectedIndex = selectedIndex,
             onSelect = { idx, source ->
+                userSelectedQuality = true
                 selectedIndex = idx
                 onSelectQuality(source.label)
                 showQualitySheet = false
             },
             onDismiss = { showQualitySheet = false }
         )
+    }
+}
+
+private fun subtitleMimeType(url: String): String {
+    val clean = url.substringBefore('?').lowercase()
+    return when {
+        clean.endsWith(".srt") -> MimeTypes.APPLICATION_SUBRIP
+        clean.endsWith(".ass") || clean.endsWith(".ssa") -> MimeTypes.TEXT_SSA
+        clean.endsWith(".ttml") || clean.endsWith(".dfxp") -> MimeTypes.APPLICATION_TTML
+        else -> MimeTypes.TEXT_VTT
     }
 }

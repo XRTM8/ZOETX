@@ -13,6 +13,9 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.asPaddingValues
+import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyRow
@@ -79,8 +82,13 @@ fun HomeScreen(
 
     val shouldLoadMore by remember(state.items.size, state.hasNext, state.isAppending) {
         derivedStateOf {
-            val lastVisible = gridState.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: 0
-            state.hasNext && !state.isAppending && state.items.isNotEmpty() && lastVisible >= state.items.size - 10
+            val info = gridState.layoutInfo
+            val lastVisible = info.visibleItemsInfo.lastOrNull()?.index ?: 0
+            state.hasNext &&
+                !state.isAppending &&
+                state.items.isNotEmpty() &&
+                info.totalItemsCount > 0 &&
+                lastVisible >= (info.totalItemsCount - 10).coerceAtLeast(0)
         }
     }
 
@@ -143,8 +151,13 @@ fun HomeScreen(
                     else -> {
                         LazyVerticalGrid(
                             state = gridState,
-                            columns = GridCells.Fixed(2),
-                            contentPadding = PaddingValues(start = 14.dp, end = 14.dp, top = 4.dp, bottom = 96.dp),
+                            columns = GridCells.Adaptive(minSize = 156.dp),
+                            contentPadding = PaddingValues(
+                                start = 14.dp,
+                                end = 14.dp,
+                                top = 4.dp,
+                                bottom = 96.dp + WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
+                            ),
                             horizontalArrangement = Arrangement.spacedBy(12.dp),
                             verticalArrangement = Arrangement.spacedBy(16.dp),
                             modifier = Modifier.fillMaxSize()
@@ -152,7 +165,7 @@ fun HomeScreen(
                             val recentHistory = history.take(3)
                             if (recentHistory.size == 1) {
                                 val latest = recentHistory.first()
-                                item(span = { GridItemSpan(2) }) {
+                                item(span = { GridItemSpan(maxLineSpan) }) {
                                     ResumeWatchPill(
                                         entry = latest,
                                         onClick = { onResumeHistory(latest) },

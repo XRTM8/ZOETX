@@ -5,6 +5,7 @@ import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -13,6 +14,8 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.encodeToString
@@ -27,7 +30,8 @@ data class ZoetBackup(
 private val Context.dataStore by preferencesDataStore(name = "zoet_store")
 
 class LocalStore(private val context: Context) {
-    private val db = ZoetDatabase(context)
+    private val db = ZoetDatabase.getInstance(context)
+    private val dbMutex = Mutex()
     private val ioScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val json = Json { ignoreUnknownKeys = true }
     private val preferredQualityKey = stringPreferencesKey("preferred_quality_v1")
@@ -45,9 +49,11 @@ class LocalStore(private val context: Context) {
 
     init {
         ioScope.launch {
-            _favourites.value = db.getFavourites()
-            _history.value = db.getHistory()
-            _episodeProgress.value = db.getEpisodeProgress()
+            dbMutex.withLock {
+                _favourites.value = db.getFavourites()
+                _history.value = db.getHistory()
+                _episodeProgress.value = db.getEpisodeProgress()
+            }
         }
     }
 
@@ -65,25 +71,33 @@ class LocalStore(private val context: Context) {
     }
 
     suspend fun toggleFavourite(item: CatalogueItem) = withContext(Dispatchers.IO) {
-        db.toggleFavourite(item)
-        _favourites.value = db.getFavourites()
+        dbMutex.withLock {
+            db.toggleFavourite(item)
+            _favourites.value = db.getFavourites()
+        }
     }
 
     suspend fun saveHistory(entry: HistoryEntry) = withContext(Dispatchers.IO) {
-        db.saveHistory(entry)
-        _history.value = db.getHistory()
-        _episodeProgress.value = db.getEpisodeProgress()
+        dbMutex.withLock {
+            db.saveHistory(entry)
+            _history.value = db.getHistory()
+            _episodeProgress.value = db.getEpisodeProgress()
+        }
     }
 
     suspend fun removeHistory(url: String) = withContext(Dispatchers.IO) {
-        db.removeHistory(url)
-        _history.value = db.getHistory()
+        dbMutex.withLock {
+            db.removeHistory(url)
+            _history.value = db.getHistory()
+        }
     }
 
     suspend fun clearAllHistory() = withContext(Dispatchers.IO) {
-        db.clearAllHistory()
-        _history.value = emptyList()
-        _episodeProgress.value = emptyMap()
+        dbMutex.withLock {
+            db.clearAllHistory()
+            _history.value = emptyList()
+            _episodeProgress.value = emptyMap()
+        }
     }
 
     suspend fun savePreferredQuality(quality: String) {
@@ -119,27 +133,29 @@ class LocalStore(private val context: Context) {
     }
 
     suspend fun exportBackupJson(): String = withContext(Dispatchers.IO) {
-        val backup = ZoetBackup(
-            favourites = db.getFavourites(),
-            history = db.getHistory()
-        )
-        json.encodeToString(backup)
+        dbMutex.withLock {
+            val backup = ZoetBackup(
+                favourites = db.getFavourites(),
+                history = db.getHistory(limit = 0)
+            )
+            json.encodeToString(backup)
+        }
     }
 
     suspend fun importBackupJson(raw: String): Boolean = withContext(Dispatchers.IO) {
-        runCatching {
+        try {
             val backup = json.decodeFromString<ZoetBackup>(raw)
-            val existingFavs = db.getFavourites().map { it.url }.toSet()
-            backup.favourites.reversed().forEach { item ->
-                if (item.url !in existingFavs) db.toggleFavourite(item)
+            dbMutex.withLock {
+                db.importBackup(backup.favourites, backup.history)
+                _favourites.value = db.getFavourites()
+                _history.value = db.getHistory()
+                _episodeProgress.value = db.getEpisodeProgress()
             }
-            backup.history.reversed().forEach { entry ->
-                db.saveHistory(entry)
-            }
-            _favourites.value = db.getFavourites()
-            _history.value = db.getHistory()
-            _episodeProgress.value = db.getEpisodeProgress()
             true
-        }.getOrDefault(false)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            false
+        }
     }
 }

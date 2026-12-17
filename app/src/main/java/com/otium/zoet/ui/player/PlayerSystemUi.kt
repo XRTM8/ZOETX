@@ -6,6 +6,8 @@ import android.os.Build
 import android.view.WindowManager
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.platform.LocalContext
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
@@ -22,15 +24,16 @@ fun PlayerSystemUi(
 ) {
     val context = LocalContext.current
     val lifecycleOwner = LocalLifecycleOwner.current
+    val currentOnSavePosition by rememberUpdatedState(onSavePosition)
 
-    DisposableEffect(lifecycleOwner) {
+    DisposableEffect(lifecycleOwner, exoPlayer) {
         val observer = LifecycleEventObserver { _, event ->
             val activity = context as? Activity
             val inPip = Build.VERSION.SDK_INT >= Build.VERSION_CODES.N &&
                 activity?.isInPictureInPictureMode == true
-            if (event == Lifecycle.Event.ON_PAUSE && !inPip) {
+            if ((event == Lifecycle.Event.ON_PAUSE && !inPip) || event == Lifecycle.Event.ON_STOP) {
                 runCatching {
-                    onSavePosition(
+                    currentOnSavePosition(
                         exoPlayer.currentPosition.coerceAtLeast(0L),
                         exoPlayer.duration.coerceAtLeast(0L)
                     )
@@ -42,7 +45,7 @@ fun PlayerSystemUi(
         onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
     }
 
-    DisposableEffect(Unit) {
+    DisposableEffect(exoPlayer) {
         val activity = context as? Activity
         runCatching {
             activity?.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
@@ -56,7 +59,7 @@ fun PlayerSystemUi(
         }
         onDispose {
             runCatching {
-                onSavePosition(
+                currentOnSavePosition(
                     exoPlayer.currentPosition.coerceAtLeast(0L),
                     exoPlayer.duration.coerceAtLeast(0L)
                 )

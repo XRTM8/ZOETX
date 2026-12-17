@@ -106,21 +106,28 @@ class ZoetViewModel(application: Application) : AndroidViewModel(application) {
         loadHome("series", reset = true)
         viewModelScope.launch {
             delay(1200)
+            if (cachedHome.containsKey("movies") || _homeState.value.kind == "movies") return@launch
             repo.fetchHome("movies", 1).onSuccess { pageData ->
-                cachedHome["movies"] = HomeUiState(
-                    kind = "movies",
-                    items = pageData.items,
-                    page = pageData.page,
-                    hasNext = pageData.hasNext,
-                    isLoading = false
-                )
+                if (!cachedHome.containsKey("movies") && _homeState.value.kind != "movies") {
+                    cachedHome["movies"] = HomeUiState(
+                        kind = "movies",
+                        items = pageData.items,
+                        page = pageData.page,
+                        hasNext = pageData.hasNext,
+                        isLoading = false
+                    )
+                }
             }
         }
     }
 
     fun switchKind(kind: String) {
-        if (_homeState.value.kind == kind && _homeState.value.items.isNotEmpty()) return
-        cachedHome[_homeState.value.kind] = _homeState.value
+        val current = _homeState.value
+        if (current.kind == kind && (current.items.isNotEmpty() || current.isLoading)) return
+        if (!current.isLoading && !current.isAppending && current.error == null && current.items.isNotEmpty()) {
+            cachedHome[current.kind] = current
+        }
+        homeJob?.cancel()
         val cached = cachedHome[kind]
         if (cached != null && cached.items.isNotEmpty()) {
             _homeState.value = cached
@@ -130,10 +137,10 @@ class ZoetViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun loadHome(kind: String = _homeState.value.kind, reset: Boolean = false) {
-        homeJob?.cancel()
         val current = _homeState.value
+        if (!reset && (current.isLoading || current.isAppending || !current.hasNext)) return
+        homeJob?.cancel()
         val targetPage = if (reset) 1 else (current.page + 1)
-        if (!reset && (current.isAppending || !current.hasNext)) return
 
         _homeState.value = if (reset) {
             HomeUiState(kind = kind, isLoading = true)
@@ -144,10 +151,11 @@ class ZoetViewModel(application: Application) : AndroidViewModel(application) {
         homeJob = viewModelScope.launch {
             repo.fetchHome(kind, targetPage)
                 .onSuccess { pageData ->
-                    val merged = if (reset) {
+                    val latest = _homeState.value
+                    val merged = if (reset || latest.kind != kind) {
                         pageData.items
                     } else {
-                        (current.items + pageData.items).distinctBy { it.url }
+                        (latest.items + pageData.items).distinctBy { it.url }
                     }
                     val nextState = HomeUiState(
                         kind = kind,
@@ -205,20 +213,28 @@ class ZoetViewModel(application: Application) : AndroidViewModel(application) {
     fun loadMoreSearch() {
         val current = _searchState.value
         if (current.isLoading || current.isAppending || !current.hasNext || current.query.isBlank()) return
+        val activeQuery = current.query.trim()
         val nextPage = current.page + 1
-        _searchState.value = current.copy(isAppending = true)
-        viewModelScope.launch {
-            repo.search(current.query.trim(), page = nextPage)
+        _searchState.value = current.copy(isAppending = true, error = null)
+        searchJob?.cancel()
+        searchJob = viewModelScope.launch {
+            repo.search(activeQuery, page = nextPage)
                 .onSuccess { pageData ->
-                    _searchState.value = _searchState.value.copy(
-                        items = (current.items + pageData.items).distinctBy { it.url },
+                    val latest = _searchState.value
+                    if (latest.query.trim() != activeQuery) return@onSuccess
+                    _searchState.value = latest.copy(
+                        items = (latest.items + pageData.items).distinctBy { it.url },
                         page = pageData.page,
                         hasNext = pageData.hasNext,
-                        isAppending = false
+                        isAppending = false,
+                        error = null
                     )
                 }
-                .onFailure {
-                    _searchState.value = _searchState.value.copy(isAppending = false)
+                .onFailure { err ->
+                    _searchState.value = _searchState.value.copy(
+                        isAppending = false,
+                        error = err.message ?: "تعذر تحميل المزيد"
+                    )
                 }
         }
     }
@@ -354,7 +370,7 @@ class ZoetViewModel(application: Application) : AndroidViewModel(application) {
                 loader.enqueue(
                     ImageRequest.Builder(app)
                         .data(url)
-                        .size(300, 450)
+                        .size(420, 630)
                         .build()
                 )
             }

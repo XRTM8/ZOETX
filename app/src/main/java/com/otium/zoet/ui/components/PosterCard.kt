@@ -79,13 +79,16 @@ fun PosterCard(
                 )
             }
             if (item.poster.isNotBlank()) {
-                AsyncImage(
-                    model = ImageRequest.Builder(context)
+                val request = remember(item.poster) {
+                    ImageRequest.Builder(context)
                         .data(item.poster)
                         .size(420, 630)
                         .crossfade(false)
-                        .build(),
-                    contentDescription = item.title,
+                        .build()
+                }
+                AsyncImage(
+                    model = request,
+                    contentDescription = null,
                     contentScale = ContentScale.Crop,
                     onError = { showFallback = true },
                     onSuccess = { showFallback = false },
