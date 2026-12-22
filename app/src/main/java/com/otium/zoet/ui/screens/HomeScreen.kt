@@ -79,6 +79,19 @@ fun HomeScreen(
 ) {
     val scope = rememberCoroutineScope()
     var quickActionItem by remember { mutableStateOf<Pair<CatalogueItem, Boolean>?>(null) }
+    var selectedGenre by remember(state.kind) { mutableStateOf<String?>(null) }
+
+    val availableGenres = remember(state.items) {
+        state.items.flatMap { it.genres }
+            .map { it.trim() }
+            .filter { it.isNotEmpty() }
+            .distinct()
+            .take(18)
+    }
+    val displayedItems = remember(state.items, selectedGenre) {
+        if (selectedGenre == null) state.items
+        else state.items.filter { it.genres.any { g -> g.equals(selectedGenre, ignoreCase = true) } }
+    }
 
     val shouldLoadMore by remember(state.items.size, state.hasNext, state.isAppending) {
         derivedStateOf {
@@ -124,6 +137,29 @@ fun HomeScreen(
                     Row(modifier = Modifier.padding(3.dp)) {
                         SegmentTab("المسلسلات", state.kind == "series") { onSwitchKind("series") }
                         SegmentTab("الأفلام", state.kind == "movies") { onSwitchKind("movies") }
+                    }
+                }
+            }
+
+            if (availableGenres.isNotEmpty()) {
+                LazyRow(
+                    contentPadding = PaddingValues(horizontal = 16.dp, vertical = 4.dp),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    item {
+                        GenreChip(
+                            label = "الكل",
+                            selected = selectedGenre == null,
+                            onClick = { selectedGenre = null }
+                        )
+                    }
+                    items(availableGenres, key = { it }) { genre ->
+                        GenreChip(
+                            label = genre,
+                            selected = selectedGenre == genre,
+                            onClick = { selectedGenre = if (selectedGenre == genre) null else genre }
+                        )
                     }
                 }
             }
@@ -181,7 +217,7 @@ fun HomeScreen(
                                     )
                                 }
                             } else if (recentHistory.size > 1) {
-                                item(span = { GridItemSpan(2) }) {
+                                item(span = { GridItemSpan(maxLineSpan) }) {
                                     LazyRow(
                                         horizontalArrangement = Arrangement.spacedBy(10.dp),
                                         modifier = Modifier.fillMaxWidth()
@@ -206,7 +242,7 @@ fun HomeScreen(
                                 }
                             }
 
-                            items(state.items, key = { it.url }) { item ->
+                            items(displayedItems, key = { it.url }) { item ->
                                 PosterCard(
                                     item = item,
                                     onClick = { onItemClick(item) },
@@ -215,7 +251,7 @@ fun HomeScreen(
                             }
 
                             if (state.isAppending) {
-                                item(span = { GridItemSpan(2) }) {
+                                item(span = { GridItemSpan(maxLineSpan) }) {
                                     Box(
                                         modifier = Modifier
                                             .fillMaxWidth()
@@ -276,6 +312,24 @@ private fun SegmentTab(label: String, selected: Boolean, onClick: () -> Unit) {
             fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
             color = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
             modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp)
+        )
+    }
+}
+
+@Composable
+private fun GenreChip(label: String, selected: Boolean, onClick: () -> Unit) {
+    Surface(
+        onClick = onClick,
+        color = if (selected) MaterialTheme.colorScheme.primary else ZoetSurface,
+        shape = RoundedCornerShape(18.dp),
+        border = BorderStroke(1.dp, if (selected) MaterialTheme.colorScheme.primary else ZoetBorder)
+    ) {
+        Text(
+            text = label,
+            style = MaterialTheme.typography.labelMedium,
+            fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
+            color = if (selected) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.padding(horizontal = 14.dp, vertical = 7.dp)
         )
     }
 }

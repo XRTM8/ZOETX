@@ -64,8 +64,10 @@ fun ZoetAppShell(
         val savedPos = history.firstOrNull {
             it.url == playerState.item?.url && it.episodeNumber == playerState.episodeNumber
         }?.positionMs ?: 0L
-        val episodes = detailState.detail?.episodes.orEmpty()
+        val sameSeriesDetail = detailState.item?.url == playerState.item?.url
+        val episodes = if (sameSeriesDetail) detailState.detail?.episodes.orEmpty() else emptyList()
         val currentEpIdx = episodes.indexOfFirst { it.number == playerState.episodeNumber }
+        val prevEp = if (currentEpIdx > 0) episodes[currentEpIdx - 1] else null
         val nextEp = if (currentEpIdx >= 0 && currentEpIdx + 1 < episodes.size) episodes[currentEpIdx + 1] else null
 
         PlayerScreen(
@@ -75,6 +77,10 @@ fun ZoetAppShell(
             preferredQuality = preferredQuality,
             initialResizeMode = preferredResizeMode,
             initialPositionMs = savedPos,
+            episodes = episodes,
+            currentEpisodeNumber = playerState.episodeNumber,
+            episodeProgress = episodeProgress,
+            hasPreviousEpisode = prevEp != null,
             hasNextEpisode = nextEp != null,
             isLoading = playerState.isLoading,
             error = playerState.error,
@@ -91,6 +97,18 @@ fun ZoetAppShell(
                     )
                 }
             },
+            onPreviousEpisode = {
+                val item = playerState.item
+                if (item != null && prevEp != null) {
+                    viewModel.startPlayback(
+                        item = item,
+                        targetUrl = prevEp.url,
+                        title = "${item.title} - ${prevEp.title.ifEmpty { "الحلقة ${prevEp.number}" }}",
+                        epNum = prevEp.number,
+                        epTitle = prevEp.title
+                    )
+                }
+            },
             onNextEpisode = {
                 val item = playerState.item
                 if (item != null && nextEp != null) {
@@ -100,6 +118,18 @@ fun ZoetAppShell(
                         title = "${item.title} - ${nextEp.title.ifEmpty { "الحلقة ${nextEp.number}" }}",
                         epNum = nextEp.number,
                         epTitle = nextEp.title
+                    )
+                }
+            },
+            onSelectEpisode = { ep ->
+                val item = playerState.item
+                if (item != null) {
+                    viewModel.startPlayback(
+                        item = item,
+                        targetUrl = ep.url,
+                        title = "${item.title} - ${ep.title.ifEmpty { "الحلقة ${ep.number}" }}",
+                        epNum = ep.number,
+                        epTitle = ep.title
                     )
                 }
             },
@@ -186,6 +216,9 @@ fun ZoetAppShell(
                             kind = entry.kind
                         )
                         if (entry.episodeUrl.isNotEmpty()) {
+                            if (detailState.item?.url != item.url && item.kind != "movies") {
+                                viewModel.loadDetail(item)
+                            }
                             val title = if (entry.episodeNumber > 0) {
                                 "${entry.title} - ${entry.episodeTitle.ifEmpty { "الحلقة ${entry.episodeNumber}" }}"
                             } else entry.title

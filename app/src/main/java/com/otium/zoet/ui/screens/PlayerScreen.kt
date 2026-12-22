@@ -58,8 +58,10 @@ import androidx.media3.common.util.UnstableApi
 import androidx.media3.ui.AspectRatioFrameLayout
 import androidx.media3.ui.CaptionStyleCompat
 import androidx.media3.ui.PlayerView
+import com.otium.zoet.data.EpisodeItem
 import com.otium.zoet.data.StreamSource
 import com.otium.zoet.data.SubtitleTrack
+import com.otium.zoet.ui.player.EpisodesSelectionSheet
 import com.otium.zoet.ui.player.ExoPlayerFactory
 import com.otium.zoet.ui.player.NextEpisodeOverlay
 import com.otium.zoet.ui.player.PlayerSystemUi
@@ -77,12 +79,18 @@ fun PlayerScreen(
     preferredQuality: String? = null,
     initialResizeMode: Int = 0,
     initialPositionMs: Long = 0L,
+    episodes: List<EpisodeItem> = emptyList(),
+    currentEpisodeNumber: Int = 0,
+    episodeProgress: Map<String, Float> = emptyMap(),
+    hasPreviousEpisode: Boolean = false,
     hasNextEpisode: Boolean = false,
     isLoading: Boolean,
     error: String?,
     onBack: () -> Unit,
     onRetry: () -> Unit = {},
+    onPreviousEpisode: () -> Unit = {},
     onNextEpisode: () -> Unit = {},
+    onSelectEpisode: (EpisodeItem) -> Unit = {},
     onSelectQuality: (String) -> Unit = {},
     onSelectResizeMode: (Int) -> Unit = {},
     onEnterPip: () -> Unit,
@@ -92,6 +100,7 @@ fun PlayerScreen(
     val haptic = LocalHapticFeedback.current
     val currentOnSavePosition by rememberUpdatedState(onSavePosition)
     val currentOnNextEpisode by rememberUpdatedState(onNextEpisode)
+    val currentOnPreviousEpisode by rememberUpdatedState(onPreviousEpisode)
 
     val initialIdx = remember(streams, preferredQuality) {
         if (preferredQuality.isNullOrBlank()) 0
@@ -103,6 +112,7 @@ fun PlayerScreen(
     var retryNonce by remember { mutableIntStateOf(0) }
     var showQualitySheet by remember { mutableStateOf(false) }
     var showSubtitleSheet by remember { mutableStateOf(false) }
+    var showEpisodesSheet by remember { mutableStateOf(false) }
     var isLocked by remember { mutableStateOf(false) }
     var controlsVisible by remember { mutableStateOf(true) }
     var selectedSubtitleIndex by remember(subtitles) {
@@ -318,16 +328,22 @@ fun PlayerScreen(
                         setShowSubtitleButton(false)
                         setShowShuffleButton(false)
                         runCatching {
-                            subtitleView?.setStyle(
-                                CaptionStyleCompat(
-                                    Color.White.toArgb(),
-                                    Color.Transparent.toArgb(),
-                                    Color.Transparent.toArgb(),
-                                    CaptionStyleCompat.EDGE_TYPE_DROP_SHADOW,
-                                    Color.Black.toArgb(),
-                                    null
+                            subtitleView?.apply {
+                                setApplyEmbeddedStyles(false)
+                                setApplyEmbeddedFontSizes(false)
+                                setFractionalTextSize(0.055f)
+                                setBottomPaddingFraction(if (resizeModeIndex == 1) 0.12f else 0.09f)
+                                setStyle(
+                                    CaptionStyleCompat(
+                                        Color.White.toArgb(),
+                                        Color.Transparent.toArgb(),
+                                        Color.Transparent.toArgb(),
+                                        CaptionStyleCompat.EDGE_TYPE_DROP_SHADOW,
+                                        Color.Black.toArgb(),
+                                        null
+                                    )
                                 )
-                            )
+                            }
                             findViewById<View>(androidx.media3.ui.R.id.exo_settings)?.visibility = View.GONE
                         }
                         setControllerVisibilityListener(
@@ -344,6 +360,9 @@ fun PlayerScreen(
                 update = { view ->
                     view.resizeMode = resizeModes[resizeModeIndex]
                     view.useController = !isLocked && !isInPip
+                    runCatching {
+                        view.subtitleView?.setBottomPaddingFraction(if (resizeModeIndex == 1) 0.12f else 0.09f)
+                    }
                 },
                 onRelease = { view ->
                     view.player = null
@@ -358,7 +377,9 @@ fun PlayerScreen(
                 audioBoostEnabled = audioBoostEnabled,
                 hasSubtitles = subtitles.isNotEmpty(),
                 subtitlesEnabled = subtitlesEnabled,
+                hasPreviousEpisode = hasPreviousEpisode,
                 hasNextEpisode = hasNextEpisode,
+                hasEpisodes = episodes.isNotEmpty(),
                 hasMultipleQualities = streams.size > 1,
                 onBack = onBack,
                 onToggleAudioBoost = {
@@ -374,7 +395,9 @@ fun PlayerScreen(
                         gestureHint = if (next >= 0) "الترجمة مفعلة" else "الترجمة متوقفة"
                     }
                 },
+                onPreviousEpisode = currentOnPreviousEpisode,
                 onNextEpisode = currentOnNextEpisode,
+                onOpenEpisodesSheet = { showEpisodesSheet = true },
                 onCycleResize = {
                     val next = (resizeModeIndex + 1) % resizeModes.size
                     userChangedResize = true
@@ -476,6 +499,19 @@ fun PlayerScreen(
                 showSubtitleSheet = false
             },
             onDismiss = { showSubtitleSheet = false }
+        )
+    }
+
+    if (showEpisodesSheet && episodes.isNotEmpty()) {
+        EpisodesSelectionSheet(
+            episodes = episodes,
+            currentEpisodeNumber = currentEpisodeNumber,
+            episodeProgress = episodeProgress,
+            onSelect = { ep ->
+                showEpisodesSheet = false
+                onSelectEpisode(ep)
+            },
+            onDismiss = { showEpisodesSheet = false }
         )
     }
 }

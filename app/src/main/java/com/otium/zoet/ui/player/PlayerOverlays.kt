@@ -17,16 +17,19 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.VolumeUp
 import androidx.compose.material.icons.filled.AspectRatio
+import androidx.compose.material.icons.filled.List
 import androidx.compose.material.icons.filled.LockOpen
 import androidx.compose.material.icons.filled.PictureInPictureAlt
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.SkipNext
+import androidx.compose.material.icons.filled.SkipPrevious
 import androidx.compose.material.icons.filled.Subtitles
 import androidx.compose.material.icons.filled.SubtitlesOff
 import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Surface
@@ -38,6 +41,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
+import com.otium.zoet.data.EpisodeItem
 import com.otium.zoet.data.StreamSource
 import com.otium.zoet.data.SubtitleTrack
 import com.otium.zoet.ui.theme.ZoetSurface
@@ -48,12 +52,16 @@ fun BoxScope.PlayerTopBar(
     audioBoostEnabled: Boolean,
     hasSubtitles: Boolean,
     subtitlesEnabled: Boolean,
+    hasPreviousEpisode: Boolean,
     hasNextEpisode: Boolean,
+    hasEpisodes: Boolean,
     hasMultipleQualities: Boolean,
     onBack: () -> Unit,
     onToggleAudioBoost: () -> Unit,
     onToggleSubtitles: () -> Unit,
+    onPreviousEpisode: () -> Unit,
     onNextEpisode: () -> Unit,
+    onOpenEpisodesSheet: () -> Unit,
     onCycleResize: () -> Unit,
     onOpenQualitySheet: () -> Unit,
     onEnterPip: () -> Unit,
@@ -98,6 +106,16 @@ fun BoxScope.PlayerTopBar(
                         contentDescription = "الترجمة",
                         tint = Color.White
                     )
+                }
+            }
+            if (hasPreviousEpisode) {
+                IconButton(onClick = onPreviousEpisode) {
+                    Icon(Icons.Default.SkipPrevious, contentDescription = "الحلقة السابقة", tint = Color.White)
+                }
+            }
+            if (hasEpisodes) {
+                IconButton(onClick = onOpenEpisodesSheet) {
+                    Icon(Icons.Default.List, contentDescription = "قائمة الحلقات", tint = Color.White)
                 }
             }
             if (hasNextEpisode) {
@@ -234,6 +252,76 @@ fun SubtitleSelectionSheet(
                         color = if (isSelected) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurface,
                         modifier = Modifier.padding(14.dp)
                     )
+                }
+            }
+            Spacer(modifier = Modifier.height(16.dp))
+        }
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun EpisodesSelectionSheet(
+    episodes: List<EpisodeItem>,
+    currentEpisodeNumber: Int,
+    episodeProgress: Map<String, Float> = emptyMap(),
+    onSelect: (EpisodeItem) -> Unit,
+    onDismiss: () -> Unit
+) {
+    ModalBottomSheet(onDismissRequest = onDismiss, containerColor = ZoetSurface) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .verticalScroll(rememberScrollState())
+                .padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            Text("الحلقات", style = MaterialTheme.typography.titleMedium)
+            Spacer(modifier = Modifier.height(4.dp))
+            episodes.forEach { ep ->
+                val isCurrent = ep.number == currentEpisodeNumber
+                val label = if (ep.title.isNotBlank()) ep.title else "الحلقة ${ep.number}"
+                val pct = (episodeProgress[ep.url] ?: 0f).coerceIn(0f, 1f)
+                Surface(
+                    shape = RoundedCornerShape(10.dp),
+                    color = if (isCurrent) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceVariant,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clickable { onSelect(ep) }
+                ) {
+                    Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(
+                                text = "م${ep.season} • $label",
+                                color = if (isCurrent) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurface,
+                                maxLines = 1,
+                                overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+                                modifier = Modifier.weight(1f)
+                            )
+                            if (pct > 0.02f) {
+                                Text(
+                                    text = "${(pct * 100).toInt()}%",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = if (isCurrent) MaterialTheme.colorScheme.onPrimary.copy(alpha = 0.85f)
+                                    else MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                        }
+                        if (pct > 0.02f) {
+                            LinearProgressIndicator(
+                                progress = { pct },
+                                color = if (isCurrent) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.primary,
+                                trackColor = Color.White.copy(alpha = 0.18f),
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .height(3.dp)
+                            )
+                        }
+                    }
                 }
             }
             Spacer(modifier = Modifier.height(16.dp))
