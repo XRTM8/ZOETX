@@ -49,8 +49,10 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalContext
 import com.otium.zoet.data.DownloadMeta
+import com.otium.zoet.data.EpisodeMedia
 import com.otium.zoet.data.OfflineDownloads
 import com.otium.zoet.data.ZoetRepository
+import com.otium.zoet.ui.player.QualitySelectionSheet
 import kotlinx.coroutines.launch
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -84,6 +86,7 @@ fun DetailScreen(
     val scope = rememberCoroutineScope()
     val haptic = LocalHapticFeedback.current
     var downloadNotice by remember { mutableStateOf<String?>(null) }
+    var pendingDownload by remember { mutableStateOf<Pair<EpisodeItem, EpisodeMedia>?>(null) }
     var downloadedIds by remember {
         mutableStateOf(OfflineDownloads.listDownloads(context).map { it.request.id }.toSet())
     }
@@ -318,36 +321,16 @@ fun DetailScreen(
                                             downloadNotice = "جاري تجهيز رابط الحلقة ${ep.number}..."
                                             ZoetRepository().fetchEpisodeMedia(ep.url)
                                                 .onSuccess { media ->
-                                                    val best = media.streams.firstOrNull()
-                                                    if (best == null) {
+                                                    if (media.streams.isEmpty()) {
                                                         downloadNotice = "لا يوجد مصدر متاح للتنزيل"
                                                     } else {
-                                                        val firstSub = media.subtitles.firstOrNull()
-                                                        val localSubPath = if (firstSub != null) {
-                                                            OfflineDownloads.downloadSubtitleFile(context, epId, firstSub.url)
-                                                        } else ""
-                                                        val meta = DownloadMeta(
-                                                            id = epId,
-                                                            seriesTitle = item.title,
-                                                            episodeNumber = ep.number,
-                                                            episodeTitle = ep.title,
-                                                            episodeUrl = ep.url,
-                                                            itemUrl = item.url,
-                                                            poster = item.poster,
-                                                            kind = item.kind,
-                                                            quality = best.label,
-                                                            streamUrl = best.url,
-                                                            subtitleLocalPath = localSubPath,
-                                                            subtitleLang = firstSub?.lang ?: "ar",
-                                                            subtitleLabel = firstSub?.label ?: "العربية"
-                                                        )
-                                                        val ok = OfflineDownloads.startDownload(context, ep.url, best.url, meta)
-                                                        if (ok) {
-                                                            downloadedIds = downloadedIds + epId
-                                                            downloadNotice = "بدأ تنزيل الحلقة ${ep.number} (${best.label})"
-                                                        } else {
-                                                            downloadNotice = "تعذر بدء تنزيل الحلقة ${ep.number}"
+                                                        val sortedStreams = media.streams.sortedByDescending {
+                                                            if (it.kind.equals("mp4", ignoreCase = true) ||
+                                                                it.url.substringBefore('?').endsWith(".mp4", ignoreCase = true)
+                                                            ) 1 else 0
                                                         }
+                                                        pendingDownload = ep to media.copy(streams = sortedStreams)
+                                                        downloadNotice = null
                                                     }
                                                 }
                                                 .onFailure {
@@ -363,5 +346,45 @@ fun DetailScreen(
                 }
             }
         }
+    }
+
+    pendingDownload?.let { (ep, media) ->
+        QualitySelectionSheet(
+            streams = media.streams,
+            selectedIndex = 0,
+            onSelect = { _, source ->
+                pendingDownload = null
+                val epId = OfflineDownloads.downloadIdFor(ep.url)
+                scope.launch {
+                    val firstSub = media.subtitles.firstOrNull()
+                    val localSubPath = if (firstSub != null) {
+                        OfflineDownloads.downloadSubtitleFile(context, epId, firstSub.url)
+                    } else ""
+                    val meta = DownloadMeta(
+                        id = epId,
+                        seriesTitle = item.title,
+                        episodeNumber = ep.number,
+                        episodeTitle = ep.title,
+                        episodeUrl = ep.url,
+                        itemUrl = item.url,
+                        poster = item.poster,
+                        kind = item.kind,
+                        quality = source.label,
+                        streamUrl = source.url,
+                        subtitleLocalPath = localSubPath,
+                        subtitleLang = firstSub?.lang ?: "ar",
+                        subtitleLabel = firstSub?.label ?: "العربية"
+                    )
+                    val ok = OfflineDownloads.startDownload(context, ep.url, source.url, meta)
+                    if (ok) {
+                        downloadedIds = downloadedIds + epId
+                        downloadNotice = "بدأ تنزيل الحلقة ${ep.number} (${source.label})"
+                    } else {
+                        downloadNotice = "تعذر بدء تنزيل الحلقة ${ep.number}"
+                    }
+                }
+            },
+            onDismiss = { pendingDownload = null }
+        )
     }
 }

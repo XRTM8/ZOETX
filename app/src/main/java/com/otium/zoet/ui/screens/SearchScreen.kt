@@ -261,12 +261,12 @@ fun SearchScreen(
                         items(categoryCounts, key = { "cat:${it.key}" }) { (genre, count) ->
                             Surface(
                                 onClick = { selectedCategory = genre },
-                                color = Color(0xFF111111),
-                                shape = RoundedCornerShape(14.dp),
-                                border = BorderStroke(1.dp, Color(0xFF262626)),
+                                color = Color(0xFF0D0D0D),
+                                shape = RoundedCornerShape(12.dp),
+                                border = BorderStroke(1.dp, Color(0xFF242424)),
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .height(62.dp)
+                                    .height(52.dp)
                             ) {
                                 Row(
                                     modifier = Modifier
