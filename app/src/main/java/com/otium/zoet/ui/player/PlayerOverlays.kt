@@ -15,9 +15,9 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.automirrored.filled.List
 import androidx.compose.material.icons.automirrored.filled.VolumeUp
 import androidx.compose.material.icons.filled.AspectRatio
-import androidx.compose.material.icons.filled.List
 import androidx.compose.material.icons.filled.LockOpen
 import androidx.compose.material.icons.filled.PictureInPictureAlt
 import androidx.compose.material.icons.filled.Settings
@@ -115,7 +115,7 @@ fun BoxScope.PlayerTopBar(
             }
             if (hasEpisodes) {
                 IconButton(onClick = onOpenEpisodesSheet) {
-                    Icon(Icons.Default.List, contentDescription = "قائمة الحلقات", tint = Color.White)
+                    Icon(Icons.AutoMirrored.Filled.List, contentDescription = "قائمة الحلقات", tint = Color.White)
                 }
             }
             if (hasNextEpisode) {

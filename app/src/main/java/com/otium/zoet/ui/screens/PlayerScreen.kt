@@ -8,8 +8,11 @@ import android.widget.FrameLayout
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
 import androidx.annotation.OptIn
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
@@ -39,11 +42,13 @@ import androidx.core.app.PictureInPictureModeChangedInfo
 import androidx.core.util.Consumer
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
@@ -71,6 +76,7 @@ import com.otium.zoet.ui.player.SubtitleSelectionSheet
 import kotlinx.coroutines.delay
 
 @OptIn(UnstableApi::class)
+@kotlin.OptIn(ExperimentalFoundationApi::class)
 @Composable
 fun PlayerScreen(
     title: String,
@@ -97,6 +103,7 @@ fun PlayerScreen(
     onSavePosition: (Long, Long) -> Unit
 ) {
     val context = LocalContext.current
+    val density = LocalDensity.current
     val haptic = LocalHapticFeedback.current
     val currentOnSavePosition by rememberUpdatedState(onSavePosition)
     val currentOnNextEpisode by rememberUpdatedState(onNextEpisode)
@@ -114,6 +121,9 @@ fun PlayerScreen(
     var showSubtitleSheet by remember { mutableStateOf(false) }
     var showEpisodesSheet by remember { mutableStateOf(false) }
     var isLocked by remember { mutableStateOf(false) }
+    var lockIconVisible by remember { mutableStateOf(false) }
+    var lockTouchNonce by remember { mutableIntStateOf(0) }
+    var isSpeedBoosted by remember { mutableStateOf(false) }
     var controlsVisible by remember { mutableStateOf(true) }
     var selectedSubtitleIndex by remember(subtitles) {
         mutableIntStateOf(if (subtitles.isNotEmpty()) 0 else -1)
@@ -178,9 +188,18 @@ fun PlayerScreen(
         onDispose { runCatching { enhancer?.release() } }
     }
 
+    LaunchedEffect(isLocked, lockIconVisible, lockTouchNonce) {
+        if (isLocked && lockIconVisible) {
+            delay(3000)
+            lockIconVisible = false
+        } else if (!isLocked) {
+            lockIconVisible = false
+        }
+    }
+
     LaunchedEffect(gestureHint) {
         if (gestureHint != null) {
-            delay(800)
+            delay(900)
             gestureHint = null
         }
     }
@@ -305,14 +324,39 @@ fun PlayerScreen(
             .fillMaxSize()
             .background(Color.Black)
             .pointerInput(isLocked, isInPip) {
-                if (isLocked || isInPip) return@pointerInput
+                if (isInPip) return@pointerInput
+                val edgePx = with(density) { 20.dp.toPx() }
                 detectTapGestures(
+                    onTap = {
+                        if (isLocked) {
+                            lockIconVisible = true
+                            lockTouchNonce += 1
+                        }
+                    },
                     onDoubleTap = { offset ->
+                        if (isLocked) return@detectTapGestures
+                        if (offset.x < edgePx || offset.x > size.width - edgePx) return@detectTapGestures
                         val isRight = offset.x > size.width / 2f
                         val delta = if (isRight) 10_000L else -10_000L
                         val maxDuration = exoPlayer.duration.takeIf { it > 0L } ?: Long.MAX_VALUE
                         exoPlayer.seekTo((exoPlayer.currentPosition + delta).coerceIn(0L, maxDuration))
                         gestureHint = if (isRight) "+10ث" else "-10ث"
+                    },
+                    onPress = { offset ->
+                        if (isLocked) return@detectTapGestures
+                        if (offset.x < edgePx || offset.x > size.width - edgePx) return@detectTapGestures
+                        tryAwaitRelease()
+                        if (isSpeedBoosted) {
+                            isSpeedBoosted = false
+                            exoPlayer.setPlaybackSpeed(1.0f)
+                        }
+                    },
+                    onLongPress = { offset ->
+                        if (isLocked) return@detectTapGestures
+                        if (offset.x < edgePx || offset.x > size.width - edgePx) return@detectTapGestures
+                        haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                        isSpeedBoosted = true
+                        exoPlayer.setPlaybackSpeed(2.0f)
                     }
                 )
             }
@@ -410,16 +454,55 @@ fun PlayerScreen(
                 onLock = {
                     haptic.performHapticFeedback(HapticFeedbackType.LongPress)
                     isLocked = true
+                    lockIconVisible = true
+                    lockTouchNonce += 1
+                    gestureHint = "تم قفل الشاشة"
                 }
             )
-        } else if (!isInPip && isLocked) {
-            IconButton(
-                onClick = { isLocked = false },
+        } else if (!isInPip && isLocked && lockIconVisible) {
+            Surface(
+                color = Color.Black.copy(alpha = 0.65f),
+                shape = CircleShape,
                 modifier = Modifier
                     .align(Alignment.TopEnd)
-                    .padding(16.dp)
+                    .padding(20.dp)
+                    .clip(CircleShape)
+                    .combinedClickable(
+                        onClick = {
+                            lockTouchNonce += 1
+                            gestureHint = "اضغط مطولاً لفتح القفل"
+                        },
+                        onLongClick = {
+                            haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                            isLocked = false
+                            lockIconVisible = false
+                            gestureHint = "تم فتح القفل"
+                        }
+                    )
             ) {
-                Icon(Icons.Default.Lock, contentDescription = "فتح القفل", tint = Color.White)
+                Icon(
+                    Icons.Default.Lock,
+                    contentDescription = "اضغط مطولاً لفتح القفل",
+                    tint = Color.White,
+                    modifier = Modifier.padding(12.dp)
+                )
+            }
+        }
+
+        if (!isInPip && isSpeedBoosted) {
+            Surface(
+                color = Color.Black.copy(alpha = 0.72f),
+                shape = RoundedCornerShape(16.dp),
+                modifier = Modifier
+                    .align(Alignment.TopCenter)
+                    .padding(top = 24.dp)
+            ) {
+                Text(
+                    text = "×2 سرعة",
+                    color = Color.White,
+                    style = MaterialTheme.typography.labelMedium,
+                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 6.dp)
+                )
             }
         }
 
