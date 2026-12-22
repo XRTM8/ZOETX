@@ -176,8 +176,13 @@ fun PlayerScreen(
 
     val exoPlayer = remember { ExoPlayerFactory.create(context) }
     var audioSessionId by remember(exoPlayer) { mutableIntStateOf(exoPlayer.audioSessionId) }
+    var isPlayingState by remember(exoPlayer) { mutableStateOf(false) }
 
-    PlayerSystemUi(exoPlayer = exoPlayer, onSavePosition = currentOnSavePosition)
+    PlayerSystemUi(
+        exoPlayer = exoPlayer,
+        keepScreenOn = isPlayingState,
+        onSavePosition = currentOnSavePosition
+    )
 
     DisposableEffect(exoPlayer, audioBoostEnabled, audioSessionId) {
         val enhancer = if (audioBoostEnabled) {
@@ -231,6 +236,10 @@ fun PlayerScreen(
         val listener = object : Player.Listener {
             override fun onAudioSessionIdChanged(newSessionId: Int) {
                 audioSessionId = newSessionId
+            }
+
+            override fun onIsPlayingChanged(isPlaying: Boolean) {
+                isPlayingState = isPlaying
             }
 
             override fun onTracksChanged(tracks: Tracks) {
