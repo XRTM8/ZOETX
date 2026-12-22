@@ -358,7 +358,12 @@ fun PlayerScreen(
                         setShowPreviousButton(false)
                         setShowSubtitleButton(false)
                         setShowShuffleButton(false)
-                        SubtitleController.configureSubtitleView(subtitleView, isTv = false, resizeModeIndex = resizeModeIndex)
+                        SubtitleController.configureSubtitleView(
+                            subtitleView,
+                            isTv = false,
+                            resizeModeIndex = resizeModeIndex,
+                            controlsVisible = controlsVisible
+                        )
                         runCatching {
                             findViewById<View>(androidx.media3.ui.R.id.exo_settings)?.visibility = View.GONE
                         }
@@ -378,7 +383,11 @@ fun PlayerScreen(
                     view.useController = !isLocked && !isInPip
                     runCatching {
                         view.subtitleView?.setBottomPaddingFraction(
-                            SubtitleController.bottomPaddingFraction(isTv = false, resizeModeIndex = resizeModeIndex)
+                            SubtitleController.bottomPaddingFraction(
+                                isTv = false,
+                                resizeModeIndex = resizeModeIndex,
+                                controlsVisible = controlsVisible
+                            )
                         )
                     }
                 },
