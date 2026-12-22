@@ -150,6 +150,9 @@ fun ZoetAppShell(
             onSelectSubtitlePosition = { viewModel.saveSubtitlePositionPreset(it) },
             onEnterPip = onEnterPip,
             onSavePosition = { pos, dur ->
+                if (nextEp != null && dur > 0L && (dur - pos) in 1L..150_000L) {
+                    viewModel.prefetchNextEpisode(nextEp.url)
+                }
                 playerState.item?.let { item ->
                     viewModel.saveHistory(
                         HistoryEntry(
@@ -206,6 +209,10 @@ fun ZoetAppShell(
                         epNum = ep.number,
                         epTitle = ep.title
                     )
+                },
+                onSelectSimilar = { sim ->
+                    activeDetailItem = sim
+                    viewModel.loadDetail(sim)
                 }
             )
         } else {
