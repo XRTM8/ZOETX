@@ -268,7 +268,7 @@ fun HomeScreen(
                                 }
                             }
 
-                            items(displayedItems, key = { it.url }) { item ->
+                            items(displayedItems, key = { it.url }, contentType = { "poster" }) { item ->
                                 PosterCard(
                                     item = item,
                                     onClick = { onItemClick(item) },
@@ -277,7 +277,7 @@ fun HomeScreen(
                             }
 
                             if (state.isAppending) {
-                                item(span = { GridItemSpan(maxLineSpan) }) {
+                                item(span = { GridItemSpan(maxLineSpan) }, contentType = "footer") {
                                     Box(
                                         modifier = Modifier
                                             .fillMaxWidth()
