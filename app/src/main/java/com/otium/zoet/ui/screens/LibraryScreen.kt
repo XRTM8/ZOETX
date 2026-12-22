@@ -227,6 +227,15 @@ fun LibraryScreen(
                                         style = MaterialTheme.typography.labelSmall,
                                         color = MaterialTheme.colorScheme.onSurfaceVariant
                                     )
+                                    if (dl.state == Download.STATE_DOWNLOADING) {
+                                        val frac = (dl.percentDownloaded / 100f).coerceIn(0f, 1f)
+                                        androidx.compose.material3.LinearProgressIndicator(
+                                            progress = { frac },
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .padding(top = 6.dp)
+                                        )
+                                    }
                                 }
                                 IconButton(onClick = {
                                     OfflineDownloads.removeDownloadById(context, dl.request.id)
