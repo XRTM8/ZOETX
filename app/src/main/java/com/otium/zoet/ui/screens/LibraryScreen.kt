@@ -20,9 +20,18 @@ import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items as lazyItems
 import androidx.compose.material.icons.filled.Bookmarks
+import androidx.compose.material.icons.filled.DeleteOutline
+import androidx.compose.material.icons.filled.Download
 import androidx.compose.material.icons.filled.History
 import androidx.compose.material.icons.filled.Settings
+import androidx.compose.ui.platform.LocalContext
+import androidx.media3.common.util.UnstableApi
+import androidx.media3.exoplayer.offline.Download
+import com.otium.zoet.data.OfflineDownloads
+import java.util.Locale
 import androidx.compose.material3.Badge
 import androidx.compose.material3.BadgedBox
 import androidx.compose.material3.Icon
@@ -52,6 +61,7 @@ import com.otium.zoet.ui.theme.ZoetBorder
 import com.otium.zoet.ui.theme.ZoetSurface
 import com.otium.zoet.ui.theme.ZoetSurfaceVariant
 
+@androidx.annotation.OptIn(UnstableApi::class)
 @Composable
 fun LibraryScreen(
     favourites: List<CatalogueItem>,
@@ -69,9 +79,12 @@ fun LibraryScreen(
     onExploreHome: () -> Unit = {},
     onItemClick: (CatalogueItem) -> Unit
 ) {
+    val context = LocalContext.current
     var selectedTab by remember { mutableIntStateOf(0) }
     var showSettings by remember { mutableStateOf(false) }
     var quickActionItem by remember { mutableStateOf<Pair<CatalogueItem, Boolean>?>(null) }
+    var downloads by remember(selectedTab) { mutableStateOf(OfflineDownloads.listDownloads(context)) }
+    var usedBytes by remember(selectedTab) { mutableStateOf(OfflineDownloads.usedBytes(context)) }
 
     Column(modifier = Modifier.fillMaxSize()) {
         Row(
@@ -89,6 +102,7 @@ fun LibraryScreen(
                 Row(modifier = Modifier.padding(3.dp)) {
                     LibrarySegmentTab("المفضلة", selectedTab == 0) { selectedTab = 0 }
                     LibrarySegmentTab("السجل", selectedTab == 1) { selectedTab = 1 }
+                    LibrarySegmentTab("التنزيلات", selectedTab == 2) { selectedTab = 2 }
                 }
             }
 
@@ -109,6 +123,105 @@ fun LibraryScreen(
             }
         }
 
+        if (selectedTab == 2) {
+            if (downloads.isEmpty()) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .padding(bottom = 80.dp),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                        Icon(
+                            imageVector = Icons.Default.Download,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.45f),
+                            modifier = Modifier.size(44.dp)
+                        )
+                        Spacer(modifier = Modifier.height(12.dp))
+                        Text(
+                            text = "لا توجد حلقات محمّلة بعد",
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                }
+            } else {
+                val mb = String.format(Locale.US, "%.1f", usedBytes / (1024.0 * 1024.0))
+                LazyColumn(
+                    contentPadding = PaddingValues(
+                        start = 16.dp,
+                        end = 16.dp,
+                        top = 4.dp,
+                        bottom = 96.dp + WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
+                    ),
+                    verticalArrangement = Arrangement.spacedBy(10.dp),
+                    modifier = Modifier.fillMaxSize()
+                ) {
+                    item {
+                        Text(
+                            text = "المساحة المستخدمة: $mb MB (${downloads.size} عنصر)",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                    lazyItems(downloads, key = { it.request.id }) { dl ->
+                        val stateLabel = when (dl.state) {
+                            Download.STATE_COMPLETED -> "مكتمل"
+                            Download.STATE_DOWNLOADING -> "جاري التنزيل ${dl.percentDownloaded.coerceAtLeast(0f).toInt()}%"
+                            Download.STATE_QUEUED -> "في قائمة الانتظار"
+                            Download.STATE_FAILED -> "فشل التنزيل"
+                            else -> "متوقف"
+                        }
+                        Surface(
+                            color = ZoetSurface,
+                            shape = RoundedCornerShape(12.dp),
+                            border = BorderStroke(1.dp, ZoetBorder),
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(horizontal = 14.dp, vertical = 12.dp),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text(
+                                        text = "عنصر #${dl.request.id.take(8)}",
+                                        style = MaterialTheme.typography.bodyMedium,
+                                        color = Color.White
+                                    )
+                                    Text(
+                                        text = stateLabel,
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                }
+                                IconButton(onClick = {
+                                    runCatching {
+                                        androidx.media3.exoplayer.offline.DownloadService.sendRemoveDownload(
+                                            context.applicationContext,
+                                            com.otium.zoet.data.ZoetDownloadService::class.java,
+                                            dl.request.id,
+                                            false
+                                        )
+                                    }
+                                    downloads = downloads.filterNot { it.request.id == dl.request.id }
+                                    usedBytes = OfflineDownloads.usedBytes(context)
+                                }) {
+                                    Icon(
+                                        imageVector = Icons.Default.DeleteOutline,
+                                        contentDescription = "حذف التنزيل",
+                                        tint = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        } else {
         val itemsToShow = if (selectedTab == 0) {
             favourites
         } else {
@@ -170,6 +283,7 @@ fun LibraryScreen(
                     )
                 }
             }
+        }
         }
     }
 

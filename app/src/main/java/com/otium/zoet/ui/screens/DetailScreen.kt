@@ -44,8 +44,13 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.platform.LocalContext
+import com.otium.zoet.data.OfflineDownloads
+import com.otium.zoet.data.ZoetRepository
+import kotlinx.coroutines.launch
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -74,7 +79,13 @@ fun DetailScreen(
     onPlayEpisode: (CatalogueItem, EpisodeItem) -> Unit
 ) {
     val item = state.item ?: return
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
     val haptic = LocalHapticFeedback.current
+    var downloadNotice by remember { mutableStateOf<String?>(null) }
+    var downloadedIds by remember {
+        mutableStateOf(OfflineDownloads.listDownloads(context).map { it.request.id }.toSet())
+    }
     BackHandler(onBack = onBack)
 
     Column(modifier = Modifier.fillMaxSize()) {
@@ -274,11 +285,57 @@ fun DetailScreen(
                                 }
                             }
                         }
+                        downloadNotice?.let { msg ->
+                            item {
+                                Text(
+                                    text = msg,
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.primary,
+                                    modifier = Modifier.padding(bottom = 4.dp)
+                                )
+                            }
+                        }
                         items(visibleEpisodes, key = { it.url }) { ep ->
+                            val epId = OfflineDownloads.downloadIdFor(ep.url)
+                            val isDownloaded = epId in downloadedIds
                             EpisodeRow(
                                 episode = ep,
                                 progress = episodeProgress[ep.url] ?: 0f,
                                 isCurrent = ep.number == lastWatchedEpisode,
+                                isDownloaded = isDownloaded,
+                                onDownloadClick = {
+                                    if (isDownloaded) {
+                                        OfflineDownloads.removeDownload(context, ep.url)
+                                        downloadedIds = downloadedIds - epId
+                                        downloadNotice = "تم حذف تنزيل الحلقة ${ep.number}"
+                                    } else {
+                                        scope.launch {
+                                            if (!OfflineDownloads.hasEnoughStorage(context)) {
+                                                downloadNotice = "المساحة الفارغة أقل من 500MB"
+                                                return@launch
+                                            }
+                                            downloadNotice = "جاري تجهيز رابط الحلقة ${ep.number}..."
+                                            ZoetRepository().fetchEpisodeMedia(ep.url)
+                                                .onSuccess { media ->
+                                                    val best = media.streams.firstOrNull()
+                                                    if (best == null) {
+                                                        downloadNotice = "لا يوجد مصدر متاح للتنزيل"
+                                                    } else {
+                                                        val ok = OfflineDownloads.startDownload(context, ep.url, best.url)
+                                                        if (ok) {
+                                                            downloadedIds = downloadedIds + epId
+                                                            downloadNotice = "بدأ تنزيل الحلقة ${ep.number} (${best.label})"
+                                                        } else {
+                                                            downloadNotice = "تعذر بدء تنزيل الحلقة ${ep.number}"
+                                                        }
+                                                    }
+                                                }
+                                                .onFailure {
+                                                    downloadNotice = "تعذر الاتصال لجلب رابط التنزيل"
+                                                }
+                                        }
+                                    }
+                                },
                                 onClick = { onPlayEpisode(item, ep) }
                             )
                         }

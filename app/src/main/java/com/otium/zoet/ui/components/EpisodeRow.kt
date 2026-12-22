@@ -11,8 +11,11 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.Download
+import androidx.compose.material.icons.filled.DownloadDone
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -33,6 +36,8 @@ fun EpisodeRow(
     episode: EpisodeItem,
     progress: Float,
     isCurrent: Boolean = false,
+    isDownloaded: Boolean = false,
+    onDownloadClick: (() -> Unit)? = null,
     onClick: () -> Unit
 ) {
     val isDone = progress >= 0.9f
@@ -59,6 +64,15 @@ fun EpisodeRow(
                     overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.weight(1f)
                 )
+                if (onDownloadClick != null) {
+                    IconButton(onClick = onDownloadClick) {
+                        Icon(
+                            imageVector = if (isDownloaded) Icons.Default.DownloadDone else Icons.Default.Download,
+                            contentDescription = if (isDownloaded) "محمّلة" else "تنزيل أوفلاين",
+                            tint = if (isDownloaded) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                }
                 Icon(
                     imageVector = if (isDone && !isCurrent) Icons.Default.Check else Icons.Default.PlayArrow,
                     contentDescription = "تشغيل",
