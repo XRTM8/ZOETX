@@ -1,6 +1,7 @@
 package com.otium.zoet
 
 import com.otium.zoet.data.CrashLog
+import com.otium.zoet.data.OfflineDownloads
 import com.otium.zoet.data.UpdateChecker
 import com.otium.zoet.data.ZoetRepository
 import com.otium.zoet.ui.player.PlaybackRecovery
@@ -245,5 +246,15 @@ class ZoetCoreTests {
             SubtitleController.bottomPaddingFraction(isTv = true, resizeModeIndex = 0, controlsVisible = true) >
                 SubtitleController.bottomPaddingFraction(isTv = true, resizeModeIndex = 0, controlsVisible = false)
         )
+    }
+
+    @Test
+    fun `offline download id is stable and distinct per episode url`() {
+        val a = OfflineDownloads.downloadIdFor("cinemana:100")
+        val a2 = OfflineDownloads.downloadIdFor("cinemana:100")
+        val b = OfflineDownloads.downloadIdFor("cinemana:101")
+        assertEquals(a, a2)
+        assertFalse(a == b)
+        assertEquals(24, a.length)
     }
 }
