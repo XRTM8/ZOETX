@@ -152,6 +152,30 @@ fun LibraryScreen(
                 }
             } else {
                 val mb = String.format(Locale.US, "%.1f", usedBytes / (1024.0 * 1024.0))
+                var showClearDownloadsConfirm by remember { mutableStateOf(false) }
+                if (showClearDownloadsConfirm) {
+                    androidx.compose.material3.AlertDialog(
+                        onDismissRequest = { showClearDownloadsConfirm = false },
+                        title = { Text("حذف جميع التنزيلات؟") },
+                        text = { Text("سيتم حذف ${downloads.size} عنصر وتحرير $mb MB من المساحة.") },
+                        confirmButton = {
+                            androidx.compose.material3.TextButton(
+                                onClick = {
+                                    downloads.forEach { OfflineDownloads.removeDownloadById(context, it.request.id) }
+                                    downloads = emptyList()
+                                    metaMap = OfflineDownloads.loadAllMeta(context)
+                                    usedBytes = OfflineDownloads.usedBytes(context)
+                                    showClearDownloadsConfirm = false
+                                }
+                            ) { Text("حذف الكل", color = Color(0xFFFF6B6B)) }
+                        },
+                        dismissButton = {
+                            androidx.compose.material3.TextButton(
+                                onClick = { showClearDownloadsConfirm = false }
+                            ) { Text("إلغاء") }
+                        }
+                    )
+                }
                 LazyColumn(
                     contentPadding = PaddingValues(
                         start = 16.dp,
@@ -163,11 +187,26 @@ fun LibraryScreen(
                     modifier = Modifier.fillMaxSize()
                 ) {
                     item {
-                        Text(
-                            text = "المساحة المستخدمة: $mb MB (${downloads.size} عنصر)",
-                            style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(
+                                text = "المساحة المستخدمة: $mb MB (${downloads.size} عنصر)",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                            androidx.compose.material3.TextButton(
+                                onClick = { showClearDownloadsConfirm = true }
+                            ) {
+                                Text(
+                                    text = "حذف الكل",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = Color(0xFFFF6B6B)
+                                )
+                            }
+                        }
                     }
                     lazyItems(downloads, key = { it.request.id }) { dl ->
                         val meta = metaMap[dl.request.id]
