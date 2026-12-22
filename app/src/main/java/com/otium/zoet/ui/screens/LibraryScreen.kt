@@ -1,6 +1,7 @@
 package com.otium.zoet.ui.screens
 
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -53,6 +54,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.otium.zoet.data.AppUpdateInfo
 import com.otium.zoet.data.CatalogueItem
+import com.otium.zoet.data.DownloadMeta
 import com.otium.zoet.data.HistoryEntry
 import com.otium.zoet.ui.components.PosterCard
 import com.otium.zoet.ui.components.QuickActionSheet
@@ -77,6 +79,7 @@ fun LibraryScreen(
     onToggleFavourite: (CatalogueItem) -> Unit = {},
     onRemoveHistory: (String) -> Unit = {},
     onExploreHome: () -> Unit = {},
+    onPlayDownloaded: (DownloadMeta) -> Unit = {},
     onItemClick: (CatalogueItem) -> Unit
 ) {
     val context = LocalContext.current
@@ -84,6 +87,7 @@ fun LibraryScreen(
     var showSettings by remember { mutableStateOf(false) }
     var quickActionItem by remember { mutableStateOf<Pair<CatalogueItem, Boolean>?>(null) }
     var downloads by remember(selectedTab) { mutableStateOf(OfflineDownloads.listDownloads(context)) }
+    var metaMap by remember(selectedTab) { mutableStateOf(OfflineDownloads.loadAllMeta(context)) }
     var usedBytes by remember(selectedTab) { mutableStateOf(OfflineDownloads.usedBytes(context)) }
 
     Column(modifier = Modifier.fillMaxSize()) {
@@ -166,18 +170,43 @@ fun LibraryScreen(
                         )
                     }
                     lazyItems(downloads, key = { it.request.id }) { dl ->
-                        val stateLabel = when (dl.state) {
-                            Download.STATE_COMPLETED -> "مكتمل"
-                            Download.STATE_DOWNLOADING -> "جاري التنزيل ${dl.percentDownloaded.coerceAtLeast(0f).toInt()}%"
-                            Download.STATE_QUEUED -> "في قائمة الانتظار"
-                            Download.STATE_FAILED -> "فشل التنزيل"
-                            else -> "متوقف"
+                        val meta = metaMap[dl.request.id]
+                        val displayTitle = if (meta != null) {
+                            val epLabel = meta.episodeTitle.ifBlank {
+                                if (meta.episodeNumber > 0) "الحلقة ${meta.episodeNumber}" else ""
+                            }
+                            if (epLabel.isNotBlank()) "${meta.seriesTitle} — $epLabel" else meta.seriesTitle
+                        } else {
+                            "عنصر #${dl.request.id.take(8)}"
+                        }
+                        val stateLabel = buildString {
+                            append(
+                                when (dl.state) {
+                                    Download.STATE_COMPLETED -> "مكتمل"
+                                    Download.STATE_DOWNLOADING -> "جاري التنزيل ${dl.percentDownloaded.coerceAtLeast(0f).toInt()}%"
+                                    Download.STATE_QUEUED -> "في قائمة الانتظار"
+                                    Download.STATE_FAILED -> "فشل التنزيل"
+                                    else -> "متوقف"
+                                }
+                            )
+                            if (meta != null && meta.quality.isNotBlank()) {
+                                append(" • ${meta.quality}")
+                            }
+                            if (meta != null && meta.subtitleLocalPath.isNotBlank()) {
+                                append(" • ترجمة أوفلاين")
+                            }
                         }
                         Surface(
                             color = ZoetSurface,
                             shape = RoundedCornerShape(12.dp),
                             border = BorderStroke(1.dp, ZoetBorder),
-                            modifier = Modifier.fillMaxWidth()
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .then(
+                                    if (meta != null && dl.state == Download.STATE_COMPLETED) {
+                                        Modifier.clickable { onPlayDownloaded(meta) }
+                                    } else Modifier
+                                )
                         ) {
                             Row(
                                 modifier = Modifier
@@ -188,9 +217,10 @@ fun LibraryScreen(
                             ) {
                                 Column(modifier = Modifier.weight(1f)) {
                                     Text(
-                                        text = "عنصر #${dl.request.id.take(8)}",
+                                        text = displayTitle,
                                         style = MaterialTheme.typography.bodyMedium,
-                                        color = Color.White
+                                        color = Color.White,
+                                        maxLines = 1
                                     )
                                     Text(
                                         text = stateLabel,
@@ -199,15 +229,9 @@ fun LibraryScreen(
                                     )
                                 }
                                 IconButton(onClick = {
-                                    runCatching {
-                                        androidx.media3.exoplayer.offline.DownloadService.sendRemoveDownload(
-                                            context.applicationContext,
-                                            com.otium.zoet.data.ZoetDownloadService::class.java,
-                                            dl.request.id,
-                                            false
-                                        )
-                                    }
+                                    OfflineDownloads.removeDownloadById(context, dl.request.id)
                                     downloads = downloads.filterNot { it.request.id == dl.request.id }
+                                    metaMap = OfflineDownloads.loadAllMeta(context)
                                     usedBytes = OfflineDownloads.usedBytes(context)
                                 }) {
                                     Icon(

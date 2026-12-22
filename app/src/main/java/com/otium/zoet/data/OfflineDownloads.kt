@@ -13,14 +13,40 @@ import androidx.media3.exoplayer.offline.Download
 import androidx.media3.exoplayer.offline.DownloadManager
 import androidx.media3.exoplayer.offline.DownloadRequest
 import androidx.media3.exoplayer.offline.DownloadService
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import kotlinx.serialization.Serializable
+import kotlinx.serialization.encodeToString
+import kotlinx.serialization.json.Json
 import java.io.File
+import java.net.HttpURLConnection
+import java.net.URL
 import java.security.MessageDigest
 import java.util.concurrent.Executors
+
+@Serializable
+data class DownloadMeta(
+    val id: String,
+    val seriesTitle: String,
+    val episodeNumber: Int = 0,
+    val episodeTitle: String = "",
+    val episodeUrl: String = "",
+    val itemUrl: String = "",
+    val poster: String = "",
+    val kind: String = "series",
+    val quality: String = "",
+    val streamUrl: String = "",
+    val subtitleLocalPath: String = "",
+    val subtitleLang: String = "ar",
+    val subtitleLabel: String = "العربية"
+)
 
 @OptIn(UnstableApi::class)
 object OfflineDownloads {
     const val CHANNEL_DOWNLOADS = "downloads"
     private const val MIN_FREE_BYTES = 500L * 1024L * 1024L // 500 MB safety floor
+    private const val META_FILE = "downloads_meta.json"
+    private val json = Json { ignoreUnknownKeys = true }
 
     @Volatile
     private var cache: SimpleCache? = null
@@ -34,6 +60,23 @@ object OfflineDownloads {
     fun downloadsDir(context: Context): File {
         val base = context.applicationContext.getExternalFilesDir(null) ?: context.applicationContext.filesDir
         return File(base, "zoet_downloads").apply { mkdirs() }
+    }
+
+    private fun subsDir(context: Context): File = File(downloadsDir(context), "subs").apply { mkdirs() }
+    private fun metaFile(context: Context): File = File(downloadsDir(context), META_FILE)
+
+    fun loadAllMeta(context: Context): Map<String, DownloadMeta> {
+        val f = metaFile(context)
+        if (!f.exists()) return emptyMap()
+        return runCatching {
+            json.decodeFromString<Map<String, DownloadMeta>>(f.readText())
+        }.getOrDefault(emptyMap())
+    }
+
+    private fun saveAllMeta(context: Context, map: Map<String, DownloadMeta>) {
+        runCatching {
+            metaFile(context).writeText(json.encodeToString(map))
+        }
     }
 
     fun getDatabaseProvider(context: Context): StandaloneDatabaseProvider {
@@ -99,12 +142,52 @@ object OfflineDownloads {
             .take(12)
             .joinToString("") { "%02x".format(it) }
 
-    fun startDownload(context: Context, episodeUrl: String, streamUrl: String): Boolean {
+    suspend fun downloadSubtitleFile(context: Context, id: String, rawUrl: String): String =
+        withContext(Dispatchers.IO) {
+            if (!rawUrl.startsWith("http", ignoreCase = true)) return@withContext ""
+            var conn: HttpURLConnection? = null
+            try {
+                val clean = rawUrl.substringBefore('?').lowercase()
+                val ext = when {
+                    clean.endsWith(".srt") -> "srt"
+                    clean.endsWith(".ass") || clean.endsWith(".ssa") -> "ass"
+                    else -> "vtt"
+                }
+                val out = File(subsDir(context), "$id.$ext")
+                conn = (URL(rawUrl).openConnection() as HttpURLConnection).apply {
+                    connectTimeout = 10_000
+                    readTimeout = 15_000
+                    instanceFollowRedirects = true
+                    if (url.host.endsWith("shabakaty.com", ignoreCase = true)) {
+                        setRequestProperty("Referer", "https://cinemana.shabakaty.com/")
+                    }
+                }
+                if (conn.responseCode !in 200..299) {
+                    runCatching { conn.errorStream?.close() }
+                    return@withContext ""
+                }
+                conn.inputStream.use { input ->
+                    out.outputStream().use { output -> input.copyTo(output) }
+                }
+                out.absolutePath
+            } catch (_: Throwable) {
+                ""
+            } finally {
+                conn?.disconnect()
+            }
+        }
+
+    fun startDownload(
+        context: Context,
+        episodeUrl: String,
+        streamUrl: String,
+        meta: DownloadMeta? = null
+    ): Boolean {
         if (episodeUrl.isBlank() || !streamUrl.startsWith("http", ignoreCase = true)) return false
         if (!hasEnoughStorage(context)) return false
         val id = downloadIdFor(episodeUrl)
         val request = DownloadRequest.Builder(id, Uri.parse(streamUrl)).build()
-        return runCatching {
+        val ok = runCatching {
             DownloadService.sendAddDownload(
                 context.applicationContext,
                 ZoetDownloadService::class.java,
@@ -113,10 +196,21 @@ object OfflineDownloads {
             )
             true
         }.getOrDefault(false)
+        if (ok && meta != null) {
+            val map = loadAllMeta(context).toMutableMap()
+            map[id] = meta.copy(id = id, streamUrl = streamUrl)
+            saveAllMeta(context, map)
+        }
+        return ok
     }
 
-    fun removeDownload(context: Context, episodeUrl: String) {
-        val id = downloadIdFor(episodeUrl)
+    fun removeDownloadById(context: Context, id: String) {
+        val map = loadAllMeta(context).toMutableMap()
+        val removed = map.remove(id)
+        if (removed != null && removed.subtitleLocalPath.isNotBlank()) {
+            runCatching { File(removed.subtitleLocalPath).delete() }
+        }
+        saveAllMeta(context, map)
         runCatching {
             DownloadService.sendRemoveDownload(
                 context.applicationContext,
@@ -125,6 +219,10 @@ object OfflineDownloads {
                 /* foreground = */ false
             )
         }
+    }
+
+    fun removeDownload(context: Context, episodeUrl: String) {
+        removeDownloadById(context, downloadIdFor(episodeUrl))
     }
 
     fun listDownloads(context: Context): List<Download> {

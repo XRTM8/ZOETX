@@ -48,6 +48,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalContext
+import com.otium.zoet.data.DownloadMeta
 import com.otium.zoet.data.OfflineDownloads
 import com.otium.zoet.data.ZoetRepository
 import kotlinx.coroutines.launch
@@ -321,7 +322,26 @@ fun DetailScreen(
                                                     if (best == null) {
                                                         downloadNotice = "لا يوجد مصدر متاح للتنزيل"
                                                     } else {
-                                                        val ok = OfflineDownloads.startDownload(context, ep.url, best.url)
+                                                        val firstSub = media.subtitles.firstOrNull()
+                                                        val localSubPath = if (firstSub != null) {
+                                                            OfflineDownloads.downloadSubtitleFile(context, epId, firstSub.url)
+                                                        } else ""
+                                                        val meta = DownloadMeta(
+                                                            id = epId,
+                                                            seriesTitle = item.title,
+                                                            episodeNumber = ep.number,
+                                                            episodeTitle = ep.title,
+                                                            episodeUrl = ep.url,
+                                                            itemUrl = item.url,
+                                                            poster = item.poster,
+                                                            kind = item.kind,
+                                                            quality = best.label,
+                                                            streamUrl = best.url,
+                                                            subtitleLocalPath = localSubPath,
+                                                            subtitleLang = firstSub?.lang ?: "ar",
+                                                            subtitleLabel = firstSub?.label ?: "العربية"
+                                                        )
+                                                        val ok = OfflineDownloads.startDownload(context, ep.url, best.url, meta)
                                                         if (ok) {
                                                             downloadedIds = downloadedIds + epId
                                                             downloadNotice = "بدأ تنزيل الحلقة ${ep.number} (${best.label})"

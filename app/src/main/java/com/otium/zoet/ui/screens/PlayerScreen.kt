@@ -292,7 +292,9 @@ fun PlayerScreen(
             runCatching { exoPlayer.currentPosition.coerceAtLeast(0L) }.getOrDefault(0L)
         }
         val subConfigs = subtitles.mapIndexedNotNull { idx, sub ->
-            if (!sub.url.startsWith("http", ignoreCase = true)) return@mapIndexedNotNull null
+            if (!sub.url.startsWith("http", ignoreCase = true) && !sub.url.startsWith("file://", ignoreCase = true)) {
+                return@mapIndexedNotNull null
+            }
             val builder = MediaItem.SubtitleConfiguration.Builder(Uri.parse(sub.url))
                 .setMimeType(SubtitleController.mimeType(sub.url))
                 .setLanguage(sub.lang)

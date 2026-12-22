@@ -23,6 +23,8 @@ import com.otium.zoet.ui.components.OfflineBanner
 import com.otium.zoet.data.AppUpdateInfo
 import com.otium.zoet.data.CatalogueItem
 import com.otium.zoet.data.HistoryEntry
+import com.otium.zoet.data.StreamSource
+import com.otium.zoet.data.SubtitleTrack
 import com.otium.zoet.data.UpdateChecker
 import com.otium.zoet.ui.components.FloatingNavBar
 import com.otium.zoet.ui.components.ZoetTab
@@ -281,6 +283,36 @@ fun ZoetAppShell(
                     onToggleFavourite = { viewModel.toggleFavourite(it) },
                     onRemoveHistory = { viewModel.removeHistory(it) },
                     onExploreHome = { currentTab = ZoetTab.HOME },
+                    onPlayDownloaded = { meta ->
+                        val item = CatalogueItem(
+                            id = meta.itemUrl,
+                            title = meta.seriesTitle,
+                            poster = meta.poster,
+                            url = meta.itemUrl,
+                            kind = meta.kind
+                        )
+                        val title = if (meta.episodeNumber > 0) {
+                            "${meta.seriesTitle} - ${meta.episodeTitle.ifBlank { "الحلقة ${meta.episodeNumber}" }}"
+                        } else meta.seriesTitle
+                        val localSubs = if (meta.subtitleLocalPath.isNotBlank()) {
+                            listOf(
+                                SubtitleTrack(
+                                    url = "file://${meta.subtitleLocalPath}",
+                                    lang = meta.subtitleLang,
+                                    label = meta.subtitleLabel
+                                )
+                            )
+                        } else emptyList()
+                        viewModel.startPlayback(
+                            item = item,
+                            targetUrl = meta.episodeUrl.ifBlank { meta.streamUrl },
+                            title = title,
+                            epNum = meta.episodeNumber,
+                            epTitle = meta.episodeTitle,
+                            preloadedStreams = listOf(StreamSource(label = meta.quality.ifBlank { "أوفلاين" }, url = meta.streamUrl)),
+                            preloadedSubtitles = localSubs
+                        )
+                    },
                     onItemClick = { item ->
                         activeDetailItem = item
                         viewModel.loadDetail(item)
