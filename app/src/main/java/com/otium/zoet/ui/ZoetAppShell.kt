@@ -15,7 +15,11 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.foundation.layout.padding
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.dp
+import com.otium.zoet.ui.components.OfflineBanner
 import com.otium.zoet.data.AppUpdateInfo
 import com.otium.zoet.data.CatalogueItem
 import com.otium.zoet.data.HistoryEntry
@@ -45,6 +49,7 @@ fun ZoetAppShell(
     val preferredQuality by viewModel.preferredQuality.collectAsState()
     val preferredResizeMode by viewModel.preferredResizeMode.collectAsState()
     val recentSearches by viewModel.recentSearches.collectAsState()
+    val isOnline by viewModel.isOnline.collectAsState()
 
     val seriesGridState = rememberLazyGridState()
     val moviesGridState = rememberLazyGridState()
@@ -288,5 +293,12 @@ fun ZoetAppShell(
                 }
             )
         }
+
+        OfflineBanner(
+            visible = !isOnline,
+            modifier = Modifier
+                .align(Alignment.TopCenter)
+                .padding(top = 8.dp)
+        )
     }
 }
