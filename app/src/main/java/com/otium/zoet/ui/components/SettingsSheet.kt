@@ -1,7 +1,12 @@
 package com.otium.zoet.ui.components
 
+import android.Manifest
+import android.os.Build
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.material.icons.filled.NotificationsActive
+import com.otium.zoet.data.NewEpisodeWorker
+import com.otium.zoet.data.NotificationHelper
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -82,6 +87,21 @@ fun SettingsSheet(
     val clipboard = LocalClipboardManager.current
     val scope = rememberCoroutineScope()
     var lastCrash by remember { mutableStateOf(CrashLog.read(context)) }
+    var notifEnabled by remember {
+        mutableStateOf(
+            context.getSharedPreferences("zoet_notif", 0).getBoolean("episodes_enabled", false)
+        )
+    }
+    val notifPermissionLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.RequestPermission()
+    ) { granted ->
+        if (granted) {
+            notifEnabled = true
+            context.getSharedPreferences("zoet_notif", 0).edit().putBoolean("episodes_enabled", true).apply()
+            NotificationHelper.ensureChannels(context)
+            NewEpisodeWorker.schedule(context)
+        }
+    }
 
     var isChecking by remember { mutableStateOf(false) }
     val downloadState by UpdateChecker.downloadState.collectAsState()
@@ -308,6 +328,28 @@ fun SettingsSheet(
                             val curIdx = qualityOptions.indexOf(preferredQuality).coerceAtLeast(0)
                             val next = qualityOptions[(curIdx + 1) % qualityOptions.size]
                             onSelectQuality(next)
+                        }
+                    )
+                    HorizontalDivider(color = ZoetBorder)
+                    SettingsRow(
+                        icon = Icons.Default.NotificationsActive,
+                        title = "إشعارات الحلقات الجديدة",
+                        subtitle = if (notifEnabled) "مفعّلة (فحص كل 6 ساعات للمفضلة)" else "معطّلة — اضغط للتفعيل",
+                        onClick = {
+                            if (notifEnabled) {
+                                notifEnabled = false
+                                context.getSharedPreferences("zoet_notif", 0).edit().putBoolean("episodes_enabled", false).apply()
+                                NewEpisodeWorker.cancel(context)
+                                statusMessage = "تم إيقاف إشعارات الحلقات"
+                            } else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU && !NotificationHelper.hasPermission(context)) {
+                                notifPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+                            } else {
+                                notifEnabled = true
+                                context.getSharedPreferences("zoet_notif", 0).edit().putBoolean("episodes_enabled", true).apply()
+                                NotificationHelper.ensureChannels(context)
+                                NewEpisodeWorker.schedule(context)
+                                statusMessage = "تم تفعيل إشعارات الحلقات"
+                            }
                         }
                     )
                     HorizontalDivider(color = ZoetBorder)
