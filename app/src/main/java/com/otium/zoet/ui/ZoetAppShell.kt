@@ -265,13 +265,17 @@ fun ZoetAppShell(
                 )
                 ZoetTab.SEARCH -> SearchScreen(
                     state = searchState,
-                    suggestedItems = homeState.items,
+                    categories = homeState.categories,
                     favourites = favourites,
                     recentSearches = recentSearches,
                     focusRequestTrigger = searchFocusTrigger,
                     onQueryChange = { viewModel.updateSearchQuery(it) },
                     onSearch = { viewModel.performSearch(it) },
                     onLoadMore = { viewModel.loadMoreSearch() },
+                    onSelectCategory = { viewModel.selectSearchCategory(it) },
+                    onClearCategory = { viewModel.clearSearchCategory() },
+                    onSelectCategoryKind = { viewModel.setSearchCategoryKind(it) },
+                    onLoadMoreCategory = { viewModel.loadMoreSearchCategory() },
                     onToggleFavourite = { viewModel.toggleFavourite(it) },
                     onItemClick = { item ->
                         activeDetailItem = item

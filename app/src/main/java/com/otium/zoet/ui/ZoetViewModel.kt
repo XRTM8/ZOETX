@@ -46,7 +46,15 @@ data class SearchUiState(
     val hasNext: Boolean = false,
     val isLoading: Boolean = false,
     val isAppending: Boolean = false,
-    val error: String? = null
+    val error: String? = null,
+    val selectedCategory: CategoryItem? = null,
+    val categoryKind: String = "series",
+    val categoryItems: List<CatalogueItem> = emptyList(),
+    val categoryPage: Int = 1,
+    val categoryHasNext: Boolean = false,
+    val isCategoryLoading: Boolean = false,
+    val isCategoryAppending: Boolean = false,
+    val categoryError: String? = null
 )
 
 data class DetailUiState(
@@ -244,8 +252,96 @@ class ZoetViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
+    fun selectSearchCategory(category: CategoryItem) {
+        val kind = _searchState.value.categoryKind
+        _searchState.value = _searchState.value.copy(
+            query = "",
+            hasSearched = false,
+            items = emptyList(),
+            error = null,
+            selectedCategory = category,
+            categoryItems = emptyList(),
+            categoryPage = 1,
+            categoryHasNext = false,
+            isCategoryLoading = true,
+            isCategoryAppending = false,
+            categoryError = null
+        )
+        loadCategoryPage(category, kind, page = 1, reset = true)
+    }
+
+    fun setSearchCategoryKind(kind: String) {
+        val cat = _searchState.value.selectedCategory ?: return
+        if (_searchState.value.categoryKind == kind) return
+        _searchState.value = _searchState.value.copy(
+            categoryKind = kind,
+            categoryItems = emptyList(),
+            categoryPage = 1,
+            categoryHasNext = false,
+            isCategoryLoading = true,
+            isCategoryAppending = false,
+            categoryError = null
+        )
+        loadCategoryPage(cat, kind, page = 1, reset = true)
+    }
+
+    fun clearSearchCategory() {
+        searchJob?.cancel()
+        _searchState.value = _searchState.value.copy(
+            selectedCategory = null,
+            categoryItems = emptyList(),
+            categoryPage = 1,
+            categoryHasNext = false,
+            isCategoryLoading = false,
+            isCategoryAppending = false,
+            categoryError = null
+        )
+    }
+
+    fun loadMoreSearchCategory() {
+        val cur = _searchState.value
+        val cat = cur.selectedCategory ?: return
+        if (cur.isCategoryLoading || cur.isCategoryAppending || !cur.categoryHasNext) return
+        val nextPage = cur.categoryPage + 1
+        _searchState.value = cur.copy(isCategoryAppending = true, categoryError = null)
+        loadCategoryPage(cat, cur.categoryKind, page = nextPage, reset = false)
+    }
+
+    private fun loadCategoryPage(category: CategoryItem, kind: String, page: Int, reset: Boolean) {
+        searchJob?.cancel()
+        searchJob = viewModelScope.launch {
+            repo.fetchHome(kind = kind, page = page, sort = "desc", genre = category.id)
+                .onSuccess { pageData ->
+                    val latest = _searchState.value
+                    if (latest.selectedCategory?.id != category.id || latest.categoryKind != kind) return@onSuccess
+                    val merged = if (reset) pageData.items else (latest.categoryItems + pageData.items).distinctBy { it.url }
+                    _searchState.value = latest.copy(
+                        categoryItems = merged,
+                        categoryPage = pageData.page,
+                        categoryHasNext = pageData.hasNext,
+                        isCategoryLoading = false,
+                        isCategoryAppending = false,
+                        categoryError = null
+                    )
+                }
+                .onFailure { err ->
+                    val latest = _searchState.value
+                    if (latest.selectedCategory?.id != category.id || latest.categoryKind != kind) return@onFailure
+                    _searchState.value = latest.copy(
+                        isCategoryLoading = false,
+                        isCategoryAppending = false,
+                        categoryError = err.message ?: "تعذر تحميل الفئة"
+                    )
+                }
+        }
+    }
+
     fun updateSearchQuery(query: String) {
-        _searchState.value = _searchState.value.copy(query = query)
+        val cleared = if (query.isNotBlank()) _searchState.value.selectedCategory else _searchState.value.selectedCategory
+        _searchState.value = _searchState.value.copy(
+            query = query,
+            selectedCategory = if (query.isNotBlank()) null else cleared
+        )
     }
 
     fun performSearch(overrideQuery: String? = null) {
