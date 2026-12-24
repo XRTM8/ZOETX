@@ -60,6 +60,7 @@ import androidx.media3.common.util.UnstableApi
 import androidx.media3.ui.AspectRatioFrameLayout
 import androidx.media3.ui.PlayerView
 import com.otium.zoet.data.EpisodeItem
+import com.otium.zoet.data.IntroRange
 import com.otium.zoet.data.StreamSource
 import com.otium.zoet.data.SubtitleTrack
 import com.otium.zoet.ui.player.EpisodesSelectionSheet
@@ -80,6 +81,8 @@ fun PlayerScreen(
     title: String,
     streams: List<StreamSource>,
     subtitles: List<SubtitleTrack> = emptyList(),
+    introRanges: List<IntroRange> = emptyList(),
+    onRefreshExpired: () -> Unit = {},
     preferredQuality: String? = null,
     initialResizeMode: Int = 0,
     subtitleSizePreset: Int = 1,
@@ -118,6 +121,8 @@ fun PlayerScreen(
     var selectedIndex by remember(streams) { mutableIntStateOf(initialIdx) }
     var userSelectedQuality by remember(streams) { mutableStateOf(false) }
     var triedIndices by remember(streams) { mutableStateOf(emptySet<Int>()) }
+    var refreshedExpired by remember(title) { mutableStateOf(false) }
+    var activeIntroEndMs by remember(streams, title) { mutableStateOf<Long?>(null) }
     var retryNonce by remember { mutableIntStateOf(0) }
     var showQualitySheet by remember { mutableStateOf(false) }
     var showSubtitleSheet by remember { mutableStateOf(false) }
@@ -211,6 +216,21 @@ fun PlayerScreen(
         }
     }
 
+    LaunchedEffect(exoPlayer, introRanges, isInPip) {
+        while (introRanges.isNotEmpty() && !isInPip) {
+            if (exoPlayer.playbackState != Player.STATE_IDLE) {
+                val pos = exoPlayer.currentPosition
+                activeIntroEndMs = introRanges
+                    .firstOrNull { pos in it.startMs until it.endMs }
+                    ?.endMs
+            } else {
+                activeIntroEndMs = null
+            }
+            delay(500)
+        }
+        activeIntroEndMs = null
+    }
+
     LaunchedEffect(exoPlayer, hasNextEpisode, nextOverlayDismissed, isInPip) {
         while (hasNextEpisode && !nextOverlayDismissed && !isInPip) {
             if (exoPlayer.playbackState != Player.STATE_IDLE) {
@@ -262,6 +282,14 @@ fun PlayerScreen(
             }
 
             override fun onPlayerError(error: PlaybackException) {
+                val is403 = error.cause?.message?.contains("403") == true ||
+                    error.message?.contains("403") == true
+                if (is403 && !refreshedExpired) {
+                    refreshedExpired = true
+                    gestureHint = "جاري تجديد رابط البث..."
+                    onRefreshExpired()
+                    return
+                }
                 val (updatedTried, nextIndex) = PlaybackRecovery.nextFallbackIndex(
                     streamCount = streams.size,
                     triedIndices = triedIndices,
@@ -498,6 +526,22 @@ fun PlayerScreen(
                     style = MaterialTheme.typography.labelMedium,
                     modifier = Modifier.padding(horizontal = 14.dp, vertical = 6.dp)
                 )
+            }
+        }
+
+        if (!isInPip && activeIntroEndMs != null && !isLocked) {
+            val targetEnd = activeIntroEndMs!!
+            Button(
+                onClick = {
+                    exoPlayer.seekTo(targetEnd)
+                    activeIntroEndMs = null
+                },
+                shape = RoundedCornerShape(18.dp),
+                modifier = Modifier
+                    .align(Alignment.BottomEnd)
+                    .padding(end = 24.dp, bottom = 92.dp)
+            ) {
+                Text("تخطي الشارة")
             }
         }
 

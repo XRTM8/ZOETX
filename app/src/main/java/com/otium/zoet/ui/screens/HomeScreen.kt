@@ -70,6 +70,8 @@ fun HomeScreen(
     favourites: List<CatalogueItem>,
     gridState: LazyGridState,
     onSwitchKind: (String) -> Unit,
+    onSelectSort: (String) -> Unit = {},
+    onSelectGenre: (String) -> Unit = {},
     onLoadMore: () -> Unit,
     onRetry: () -> Unit,
     onToggleFavourite: (CatalogueItem) -> Unit,
@@ -124,6 +126,76 @@ fun HomeScreen(
                     Row(modifier = Modifier.padding(3.dp)) {
                         SegmentTab("المسلسلات", state.kind == "series") { onSwitchKind("series") }
                         SegmentTab("الأفلام", state.kind == "movies") { onSwitchKind("movies") }
+                    }
+                }
+            }
+
+            LazyRow(
+                contentPadding = PaddingValues(horizontal = 16.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                modifier = Modifier.padding(bottom = 6.dp)
+            ) {
+                val sorts = listOf(
+                    "desc" to "الأحدث إضافة",
+                    "r_desc" to "الأحدث إصداراً",
+                    "views_desc" to "الأكثر مشاهدة",
+                    "stars_desc" to "الأعلى تقييماً"
+                )
+                items(sorts, key = { it.first }) { (code, label) ->
+                    val selected = state.selectedSort == code
+                    Surface(
+                        color = if (selected) MaterialTheme.colorScheme.primary else ZoetSurface,
+                        shape = RoundedCornerShape(18.dp),
+                        border = BorderStroke(1.dp, if (selected) MaterialTheme.colorScheme.primary else ZoetBorder),
+                        onClick = { onSelectSort(code) }
+                    ) {
+                        Text(
+                            text = label,
+                            color = if (selected) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurfaceVariant,
+                            style = MaterialTheme.typography.labelMedium,
+                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp)
+                        )
+                    }
+                }
+            }
+
+            if (state.categories.isNotEmpty()) {
+                LazyRow(
+                    contentPadding = PaddingValues(horizontal = 16.dp),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    modifier = Modifier.padding(bottom = 8.dp)
+                ) {
+                    item(key = "all") {
+                        val selected = state.selectedGenre == "all"
+                        Surface(
+                            color = if (selected) ZoetSurfaceVariant else Color.Transparent,
+                            shape = RoundedCornerShape(16.dp),
+                            border = BorderStroke(1.dp, if (selected) MaterialTheme.colorScheme.onSurface else ZoetBorder),
+                            onClick = { onSelectGenre("all") }
+                        ) {
+                            Text(
+                                text = "الكل",
+                                color = if (selected) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant,
+                                style = MaterialTheme.typography.labelSmall,
+                                modifier = Modifier.padding(horizontal = 11.dp, vertical = 5.dp)
+                            )
+                        }
+                    }
+                    items(state.categories, key = { it.id }) { cat ->
+                        val selected = state.selectedGenre == cat.id
+                        Surface(
+                            color = if (selected) ZoetSurfaceVariant else Color.Transparent,
+                            shape = RoundedCornerShape(16.dp),
+                            border = BorderStroke(1.dp, if (selected) MaterialTheme.colorScheme.onSurface else ZoetBorder),
+                            onClick = { onSelectGenre(cat.id) }
+                        ) {
+                            Text(
+                                text = cat.name,
+                                color = if (selected) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant,
+                                style = MaterialTheme.typography.labelSmall,
+                                modifier = Modifier.padding(horizontal = 11.dp, vertical = 5.dp)
+                            )
+                        }
                     }
                 }
             }
