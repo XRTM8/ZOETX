@@ -155,7 +155,16 @@ fun SearchScreen(
         OutlinedTextField(
             value = state.query,
             onValueChange = onQueryChange,
-            placeholder = { Text("ابحث عن مسلسل أو فيلم أو ممثل...") },
+            placeholder = {
+                Text(
+                    text = "ابحث عن فيلم أو مسلسل…",
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    style = MaterialTheme.typography.bodyMedium.copy(
+                        textDirection = androidx.compose.ui.text.style.TextDirection.Rtl
+                    )
+                )
+            },
             singleLine = true,
             shape = RoundedCornerShape(24.dp),
             colors = OutlinedTextFieldDefaults.colors(
@@ -191,6 +200,9 @@ fun SearchScreen(
         )
 
         if (recentSearches.isNotEmpty() && state.query.isBlank() && !browsingCategory && !state.isLoading) {
+            val dedupedRecents = remember(recentSearches) {
+                com.otium.zoet.ui.util.ZoetBidi.dedupeRecentSearches(recentSearches)
+            }
             LazyRow(
                 contentPadding = PaddingValues(horizontal = 16.dp),
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -198,7 +210,7 @@ fun SearchScreen(
                     .fillMaxWidth()
                     .padding(bottom = 8.dp)
             ) {
-                items(recentSearches.map { it.trim() }.filter { it.isNotEmpty() }.distinctBy { it.lowercase() }) { q ->
+                items(dedupedRecents) { q ->
                     FilterChip(
                         selected = false,
                         onClick = {
@@ -547,13 +559,15 @@ private fun MinimalPatternCategoryCard(
 
             Text(
                 text = category.name,
-                style = MaterialTheme.typography.titleMedium,
+                style = MaterialTheme.typography.titleMedium.copy(
+                    textDirection = androidx.compose.ui.text.style.TextDirection.Rtl
+                ),
                 fontWeight = FontWeight.SemiBold,
                 color = Color(0xFFF4F4F5),
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
                 modifier = Modifier
-                    .align(Alignment.BottomStart)
+                    .align(Alignment.BottomEnd)
                     .padding(horizontal = 14.dp, vertical = 12.dp)
             )
         }

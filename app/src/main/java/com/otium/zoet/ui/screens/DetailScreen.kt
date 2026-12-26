@@ -102,7 +102,11 @@ fun DetailScreen(
             horizontalArrangement = Arrangement.SpaceBetween
         ) {
             IconButton(onClick = onBack) {
-                Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "رجوع")
+                Icon(
+                    Icons.AutoMirrored.Filled.ArrowBack,
+                    contentDescription = "رجوع",
+                    tint = androidx.compose.ui.graphics.Color.White
+                )
             }
             IconButton(onClick = {
                 haptic.performHapticFeedback(HapticFeedbackType.LongPress)
@@ -174,7 +178,8 @@ fun DetailScreen(
                                     val r = detail?.rating.orEmpty()
                                     if (r.isNotEmpty() && r != "0") add("★ $r")
                                     val d = detail?.duration.orEmpty()
-                                    if (d.isNotEmpty()) add(d)
+                                    val formattedDur = com.otium.zoet.ui.util.ZoetBidi.formatDuration(d)
+                                    if (formattedDur.isNotEmpty()) add(formattedDur)
                                 }
                                 if (metaParts.isNotEmpty()) {
                                     Spacer(modifier = Modifier.height(4.dp))
@@ -219,11 +224,16 @@ fun DetailScreen(
                             var expanded by remember { mutableStateOf(false) }
                             Text(
                                 text = desc,
-                                style = MaterialTheme.typography.bodySmall,
+                                style = MaterialTheme.typography.bodySmall.copy(
+                                    textDirection = androidx.compose.ui.text.style.TextDirection.Rtl,
+                                    textAlign = androidx.compose.ui.text.style.TextAlign.Right
+                                ),
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 maxLines = if (expanded) Int.MAX_VALUE else 3,
                                 overflow = TextOverflow.Ellipsis,
-                                modifier = Modifier.clickable { expanded = !expanded }
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clickable { expanded = !expanded }
                             )
                         }
                     }
