@@ -187,7 +187,7 @@ fun HomeScreen(
                                 start = 14.dp,
                                 end = 14.dp,
                                 top = 4.dp,
-                                bottom = 96.dp + WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
+                                bottom = 124.dp + WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
                             ),
                             horizontalArrangement = Arrangement.spacedBy(12.dp),
                             verticalArrangement = Arrangement.spacedBy(16.dp),

@@ -127,39 +127,62 @@ class ZoetViewModel(application: Application) : AndroidViewModel(application) {
     private var searchJob: Job? = null
     private var detailJob: Job? = null
     private var playJob: Job? = null
+    private var categoriesJob: Job? = null
     private val cachedHome = mutableMapOf<String, HomeUiState>()
+    private val offlineSeededKinds = mutableSetOf<String>()
 
     init {
+        val cachedCats = offlineCache.loadCategories()
         val cachedSeries = offlineCache.loadHome("series")
         if (cachedSeries.isNotEmpty()) {
-            val seed = HomeUiState(kind = "series", items = cachedSeries, page = 1, hasNext = true, isLoading = false)
+            val seed = HomeUiState(kind = "series", categories = cachedCats, items = cachedSeries, page = 1, hasNext = true, isLoading = false)
             cachedHome["series"] = seed
+            offlineSeededKinds.add("series")
             _homeState.value = seed
+        } else if (cachedCats.isNotEmpty()) {
+            _homeState.value = _homeState.value.copy(categories = cachedCats)
         }
         val cachedMovies = offlineCache.loadHome("movies")
         if (cachedMovies.isNotEmpty()) {
-            cachedHome["movies"] = HomeUiState(kind = "movies", items = cachedMovies, page = 1, hasNext = true, isLoading = false)
+            cachedHome["movies"] = HomeUiState(kind = "movies", categories = cachedCats, items = cachedMovies, page = 1, hasNext = true, isLoading = false)
+            offlineSeededKinds.add("movies")
         }
         loadHome("series", reset = true)
+        ensureCategoriesLoaded(force = true)
         viewModelScope.launch {
-            repo.fetchCategories().onSuccess { cats ->
-                if (cats.isNotEmpty()) {
-                    _homeState.value = _homeState.value.copy(categories = cats)
+            delay(1200)
+            if (_homeState.value.kind == "movies") return@launch
+            if (cachedHome.containsKey("movies") && "movies" !in offlineSeededKinds) return@launch
+            repo.fetchHome("movies", 1).onSuccess { pageData ->
+                if (pageData.items.isNotEmpty()) {
+                    offlineSeededKinds.remove("movies")
+                    offlineCache.saveHome("movies", pageData.items)
+                    if (_homeState.value.kind != "movies") {
+                        cachedHome["movies"] = HomeUiState(
+                            kind = "movies",
+                            categories = _homeState.value.categories,
+                            items = pageData.items,
+                            page = pageData.page,
+                            hasNext = pageData.hasNext,
+                            isLoading = false
+                        )
+                    }
                 }
             }
         }
-        viewModelScope.launch {
-            delay(1200)
-            if (cachedHome.containsKey("movies") || _homeState.value.kind == "movies") return@launch
-            repo.fetchHome("movies", 1).onSuccess { pageData ->
-                if (!cachedHome.containsKey("movies") && _homeState.value.kind != "movies") {
-                    cachedHome["movies"] = HomeUiState(
-                        kind = "movies",
-                        items = pageData.items,
-                        page = pageData.page,
-                        hasNext = pageData.hasNext,
-                        isLoading = false
-                    )
+    }
+
+    fun ensureCategoriesLoaded(force: Boolean = false) {
+        if (!force && _homeState.value.categories.isNotEmpty()) return
+        if (categoriesJob?.isActive == true) return
+        categoriesJob = viewModelScope.launch {
+            repo.fetchCategories().onSuccess { cats ->
+                if (cats.isNotEmpty()) {
+                    offlineCache.saveCategories(cats)
+                    _homeState.value = _homeState.value.copy(categories = cats)
+                    cachedHome.keys.toList().forEach { k ->
+                        cachedHome[k]?.let { cachedHome[k] = it.copy(categories = cats) }
+                    }
                 }
             }
         }
@@ -167,14 +190,24 @@ class ZoetViewModel(application: Application) : AndroidViewModel(application) {
 
     fun switchKind(kind: String) {
         val current = _homeState.value
-        if (current.kind == kind && (current.items.isNotEmpty() || current.isLoading)) return
-        if (!current.isLoading && !current.isAppending && current.error == null && current.items.isNotEmpty()) {
+        if (current.kind == kind && (current.items.isNotEmpty() || current.isLoading)) {
+            if (kind in offlineSeededKinds) loadHome(kind, reset = true)
+            return
+        }
+        if (!current.isLoading && !current.isAppending && current.error == null && current.items.isNotEmpty() && current.selectedSort == "desc" && current.selectedGenre == "all") {
             cachedHome[current.kind] = current
         }
         homeJob?.cancel()
         val cached = cachedHome[kind]
         if (cached != null && cached.items.isNotEmpty()) {
-            _homeState.value = cached
+            _homeState.value = cached.copy(
+                categories = current.categories.ifEmpty { cached.categories },
+                selectedSort = "desc",
+                selectedGenre = "all"
+            )
+            if (kind in offlineSeededKinds) {
+                loadHome(kind, reset = true)
+            }
             return
         }
         loadHome(kind, reset = true)
@@ -229,6 +262,7 @@ class ZoetViewModel(application: Application) : AndroidViewModel(application) {
                         error = null
                     )
                     if (sort == "desc" && genre == "all") {
+                        offlineSeededKinds.remove(kind)
                         cachedHome[kind] = nextState
                     }
                     _homeState.value = nextState

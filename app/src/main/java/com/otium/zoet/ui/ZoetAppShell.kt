@@ -338,10 +338,14 @@ fun ZoetAppShell(
             FloatingNavBar(
                 currentTab = currentTab,
                 hasUpdateBadge = availableUpdate != null,
-                onSelectTab = { currentTab = it },
+                onSelectTab = { tab ->
+                    currentTab = tab
+                    if (tab == ZoetTab.SEARCH) viewModel.ensureCategoriesLoaded()
+                },
                 onHomeReselect = { scope.launch { activeHomeGridState.animateScrollToItem(0) } },
                 onSearchLongPress = {
                     currentTab = ZoetTab.SEARCH
+                    viewModel.ensureCategoriesLoaded()
                     searchFocusTrigger++
                 }
             )

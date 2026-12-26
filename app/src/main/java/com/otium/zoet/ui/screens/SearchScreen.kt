@@ -198,7 +198,7 @@ fun SearchScreen(
                     .fillMaxWidth()
                     .padding(bottom = 8.dp)
             ) {
-                items(recentSearches) { q ->
+                items(recentSearches.map { it.trim() }.filter { it.isNotEmpty() }.distinctBy { it.lowercase() }) { q ->
                     FilterChip(
                         selected = false,
                         onClick = {
@@ -284,7 +284,7 @@ fun SearchScreen(
                                 start = 14.dp,
                                 end = 14.dp,
                                 top = 8.dp,
-                                bottom = 96.dp + WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
+                                bottom = 124.dp + WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
                             ),
                             horizontalArrangement = Arrangement.spacedBy(12.dp),
                             verticalArrangement = Arrangement.spacedBy(16.dp),
@@ -336,7 +336,7 @@ fun SearchScreen(
                         start = 16.dp,
                         end = 16.dp,
                         top = 6.dp,
-                        bottom = 96.dp + WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
+                        bottom = 124.dp + WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
                     ),
                     horizontalArrangement = Arrangement.spacedBy(12.dp),
                     verticalArrangement = Arrangement.spacedBy(12.dp),
@@ -372,7 +372,7 @@ fun SearchScreen(
                         start = 14.dp,
                         end = 14.dp,
                         top = 8.dp,
-                        bottom = 96.dp + WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
+                        bottom = 124.dp + WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
                     ),
                     horizontalArrangement = Arrangement.spacedBy(12.dp),
                     verticalArrangement = Arrangement.spacedBy(16.dp),
