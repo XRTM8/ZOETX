@@ -176,7 +176,7 @@ fun DetailScreen(
     val backdropUrl = state.detail?.poster?.ifEmpty { item.poster } ?: item.poster
 
     Box(modifier = Modifier.fillMaxSize().background(ZoetBackground)) {
-        // Darkened cinema poster backdrop (zero RenderEffect blur cost)
+        // Ambient cinema poster wash (zero RenderEffect blur cost)
         if (backdropUrl.isNotBlank()) {
             AsyncImage(
                 model = backdropUrl,
@@ -184,14 +184,14 @@ fun DetailScreen(
                 contentScale = ContentScale.Crop,
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(340.dp)
+                    .height(380.dp)
                     .align(Alignment.TopCenter)
-                    .graphicsLayer { alpha = 0.24f }
+                    .graphicsLayer { alpha = 0.30f }
             )
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(340.dp)
+                    .height(380.dp)
                     .align(Alignment.TopCenter)
                     .background(
                         Brush.verticalGradient(

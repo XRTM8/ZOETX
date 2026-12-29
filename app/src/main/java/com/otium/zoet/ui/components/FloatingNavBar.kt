@@ -100,6 +100,23 @@ fun BoxScope.FloatingNavBar(
         label = "floating_nav_indicator"
     )
 
+    // Smooth bottom fade scrim so posters glide cleanly under the floating dock
+    Box(
+        modifier = Modifier
+            .align(Alignment.BottomCenter)
+            .fillMaxWidth()
+            .height(104.dp)
+            .background(
+                androidx.compose.ui.graphics.Brush.verticalGradient(
+                    colors = listOf(
+                        androidx.compose.ui.graphics.Color.Transparent,
+                        androidx.compose.ui.graphics.Color(0xFF050505).copy(alpha = 0.72f),
+                        androidx.compose.ui.graphics.Color(0xFF050505)
+                    )
+                )
+            )
+    )
+
     Surface(
         color = ZoetSurfaceElevated.copy(alpha = 0.96f),
         shape = CircleShape,
