@@ -3,7 +3,9 @@ package com.otium.zoet.data
 import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
+import android.app.PendingIntent
 import android.content.Context
+import android.content.Intent
 import android.os.Build
 import androidx.annotation.OptIn
 import androidx.core.app.NotificationCompat
@@ -12,6 +14,7 @@ import androidx.media3.exoplayer.offline.Download
 import androidx.media3.exoplayer.offline.DownloadManager
 import androidx.media3.exoplayer.offline.DownloadService
 import androidx.media3.exoplayer.scheduler.Scheduler
+import com.otium.zoet.MainActivity
 import com.otium.zoet.R
 
 @OptIn(UnstableApi::class)
@@ -36,38 +39,64 @@ class ZoetDownloadService : DownloadService(
         notMetRequirements: Int
     ): Notification {
         ensureDownloadChannel(this)
-        val active = downloads.count { it.state == Download.STATE_DOWNLOADING || it.state == Download.STATE_QUEUED }
-        val pct = downloads.firstOrNull { it.state == Download.STATE_DOWNLOADING }
-            ?.percentDownloaded
-            ?.takeIf { it >= 0f }
-            ?.toInt()
-        val text = if (pct != null) {
-            "جاري تنزيل $active حلقة ($pct%)"
-        } else {
-            "جاري تنزيل $active حلقة"
+        val downloading = downloads.filter { it.state == Download.STATE_DOWNLOADING }
+        val activeCount = downloads.count {
+            it.state == Download.STATE_DOWNLOADING || it.state == Download.STATE_QUEUED
         }
+        val validPercents = downloading
+            .map { it.percentDownloaded }
+            .filter { it >= 0f && it.isFinite() }
+        val avgPct = if (validPercents.isNotEmpty()) {
+            validPercents.average().toInt().coerceIn(0, 100)
+        } else null
+
+        val contentText = when {
+            notMetRequirements != 0 && activeCount > 0 -> "بانتظار توفر الاتصال ($activeCount)"
+            activeCount == 0 -> "التنزيلات مكتملة"
+            avgPct != null -> "جاري تنزيل $activeCount عنصر ($avgPct%)"
+            else -> "جاري تجهيز التنزيل ($activeCount)"
+        }
+
+        val intent = Intent(this, MainActivity::class.java).apply {
+            flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
+        }
+        val pi = PendingIntent.getActivity(
+            this,
+            FOREGROUND_NOTIFICATION_ID,
+            intent,
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
+
         return NotificationCompat.Builder(this, OfflineDownloads.CHANNEL_DOWNLOADS)
             .setSmallIcon(R.mipmap.ic_launcher)
-            .setContentTitle("تنزيلات ZOETX")
-            .setContentText(text)
-            .setOngoing(true)
+            .setContentTitle("تنزيلات ZOET")
+            .setContentText(contentText)
+            .setContentIntent(pi)
+            .setOngoing(activeCount > 0)
             .setOnlyAlertOnce(true)
-            .setProgress(100, pct ?: 0, pct == null)
+            .setSilent(true)
+            .setForegroundServiceBehavior(NotificationCompat.FOREGROUND_SERVICE_IMMEDIATE)
+            .setProgress(100, avgPct ?: 0, activeCount > 0 && avgPct == null)
             .build()
     }
 
     private fun ensureDownloadChannel(context: Context) {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return
-        val nm = context.getSystemService(Context.NOTIFICATION_SERVICE) as? NotificationManager ?: return
-        nm.createNotificationChannel(
-            NotificationChannel(
-                OfflineDownloads.CHANNEL_DOWNLOADS,
-                "التنزيلات",
-                NotificationManager.IMPORTANCE_LOW
-            ).apply {
-                description = "حالة تنزيل الحلقات للمشاهدة بدون إنترنت"
-            }
-        )
+        runCatching {
+            val nm = context.getSystemService(Context.NOTIFICATION_SERVICE) as? NotificationManager
+                ?: return
+            nm.createNotificationChannel(
+                NotificationChannel(
+                    OfflineDownloads.CHANNEL_DOWNLOADS,
+                    "التنزيلات",
+                    NotificationManager.IMPORTANCE_LOW
+                ).apply {
+                    description = "حالة تنزيل الحلقات للمشاهدة بدون إنترنت"
+                    setSound(null, null)
+                    enableVibration(false)
+                }
+            )
+        }
     }
 
     companion object {

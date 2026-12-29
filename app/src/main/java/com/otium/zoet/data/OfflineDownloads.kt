@@ -13,7 +13,9 @@ import androidx.media3.exoplayer.offline.Download
 import androidx.media3.exoplayer.offline.DownloadManager
 import androidx.media3.exoplayer.offline.DownloadRequest
 import androidx.media3.exoplayer.offline.DownloadService
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.encodeToString
@@ -23,6 +25,7 @@ import java.net.HttpURLConnection
 import java.net.URL
 import java.security.MessageDigest
 import java.util.concurrent.Executors
+import java.util.concurrent.ThreadFactory
 
 @Serializable
 data class DownloadMeta(
@@ -45,8 +48,11 @@ data class DownloadMeta(
 object OfflineDownloads {
     const val CHANNEL_DOWNLOADS = "downloads"
     private const val MIN_FREE_BYTES = 500L * 1024L * 1024L // 500 MB safety floor
+    private const val MAX_SUBTITLE_BYTES = 5L * 1024L * 1024L // 5 MB safety cap
     private const val META_FILE = "downloads_meta.json"
+    private const val META_TMP_FILE = "downloads_meta.json.tmp"
     private val json = Json { ignoreUnknownKeys = true }
+    private val metaLock = Any()
 
     @Volatile
     private var cache: SimpleCache? = null
@@ -58,14 +64,16 @@ object OfflineDownloads {
     private var downloadManager: DownloadManager? = null
 
     fun downloadsDir(context: Context): File {
-        val base = context.applicationContext.getExternalFilesDir(null) ?: context.applicationContext.filesDir
+        val app = context.applicationContext
+        val base = app.getExternalFilesDir(null)?.takeIf { it.canWrite() || it.mkdirs() } ?: app.filesDir
         return File(base, "zoet_downloads").apply { mkdirs() }
     }
 
     private fun subsDir(context: Context): File = File(downloadsDir(context), "subs").apply { mkdirs() }
     private fun metaFile(context: Context): File = File(downloadsDir(context), META_FILE)
+    private fun metaTmpFile(context: Context): File = File(downloadsDir(context), META_TMP_FILE)
 
-    fun loadAllMeta(context: Context): Map<String, DownloadMeta> {
+    fun loadAllMeta(context: Context): Map<String, DownloadMeta> = synchronized(metaLock) {
         val f = metaFile(context)
         if (!f.exists()) return emptyMap()
         return runCatching {
@@ -73,9 +81,15 @@ object OfflineDownloads {
         }.getOrDefault(emptyMap())
     }
 
-    private fun saveAllMeta(context: Context, map: Map<String, DownloadMeta>) {
+    private fun saveAllMetaLocked(context: Context, map: Map<String, DownloadMeta>) {
         runCatching {
-            metaFile(context).writeText(json.encodeToString(map))
+            val tmp = metaTmpFile(context)
+            val target = metaFile(context)
+            tmp.writeText(json.encodeToString(map))
+            if (!tmp.renameTo(target)) {
+                tmp.copyTo(target, overwrite = true)
+                tmp.delete()
+            }
         }
     }
 
@@ -107,12 +121,15 @@ object OfflineDownloads {
                     .setConnectTimeoutMs(12_000)
                     .setReadTimeoutMs(25_000)
                     .setAllowCrossProtocolRedirects(true)
+                val threadFactory = ThreadFactory { runnable ->
+                    Thread(runnable, "zoet-dl-worker").apply { isDaemon = true }
+                }
                 DownloadManager(
                     app,
                     getDatabaseProvider(app),
                     getCache(app),
                     httpFactory,
-                    Executors.newFixedThreadPool(2)
+                    Executors.newFixedThreadPool(2, threadFactory)
                 ).apply {
                     maxParallelDownloads = 2
                 }.also { downloadManager = it }
@@ -129,23 +146,26 @@ object OfflineDownloads {
 
     fun usedBytes(context: Context): Long {
         return runCatching {
-            downloadsDir(context)
-                .walkTopDown()
-                .filter { it.isFile }
-                .sumOf { it.length() }
+            val root = downloadsDir(context)
+            var total = 0L
+            root.walkTopDown().maxDepth(4).forEach { file ->
+                if (file.isFile) total += file.length()
+            }
+            total
         }.getOrDefault(0L)
     }
 
     fun downloadIdFor(episodeUrl: String): String =
         MessageDigest.getInstance("SHA-256")
-            .digest(episodeUrl.toByteArray())
+            .digest(episodeUrl.toByteArray(Charsets.UTF_8))
             .take(12)
             .joinToString("") { "%02x".format(it) }
 
     suspend fun downloadSubtitleFile(context: Context, id: String, rawUrl: String): String =
         withContext(Dispatchers.IO) {
-            if (!rawUrl.startsWith("http", ignoreCase = true)) return@withContext ""
+            if (!isHttpUrl(rawUrl) || id.isBlank()) return@withContext ""
             var conn: HttpURLConnection? = null
+            var tmp: File? = null
             try {
                 val clean = rawUrl.substringBefore('?').lowercase()
                 val ext = when {
@@ -153,12 +173,16 @@ object OfflineDownloads {
                     clean.endsWith(".ass") || clean.endsWith(".ssa") -> "ass"
                     else -> "vtt"
                 }
-                val out = File(subsDir(context), "$id.$ext")
-                conn = (URL(rawUrl).openConnection() as HttpURLConnection).apply {
+                val safeId = id.filter { it.isLetterOrDigit() || it == '_' || it == '-' }
+                if (safeId.isEmpty()) return@withContext ""
+                val out = File(subsDir(context), "$safeId.$ext")
+                tmp = File(subsDir(context), "$safeId.$ext.tmp")
+                val parsed = URL(rawUrl)
+                conn = (parsed.openConnection() as HttpURLConnection).apply {
                     connectTimeout = 10_000
                     readTimeout = 15_000
                     instanceFollowRedirects = true
-                    if (url.host.endsWith("shabakaty.com", ignoreCase = true)) {
+                    if (parsed.host.orEmpty().endsWith("shabakaty.com", ignoreCase = true)) {
                         setRequestProperty("Referer", "https://cinemana.shabakaty.com/")
                     }
                 }
@@ -166,11 +190,37 @@ object OfflineDownloads {
                     runCatching { conn.errorStream?.close() }
                     return@withContext ""
                 }
+                var written = 0L
+                val buf = ByteArray(8 * 1024)
                 conn.inputStream.use { input ->
-                    out.outputStream().use { output -> input.copyTo(output) }
+                    tmp.outputStream().use { output ->
+                        while (true) {
+                            coroutineContext.ensureActive()
+                            val n = input.read(buf)
+                            if (n == -1) break
+                            written += n
+                            if (written > MAX_SUBTITLE_BYTES) {
+                                tmp.delete()
+                                return@withContext ""
+                            }
+                            output.write(buf, 0, n)
+                        }
+                    }
+                }
+                if (written <= 0L) {
+                    tmp.delete()
+                    return@withContext ""
+                }
+                if (!tmp.renameTo(out)) {
+                    tmp.copyTo(out, overwrite = true)
+                    tmp.delete()
                 }
                 out.absolutePath
+            } catch (e: CancellationException) {
+                runCatching { tmp?.delete() }
+                throw e
             } catch (_: Throwable) {
+                runCatching { tmp?.delete() }
                 ""
             } finally {
                 conn?.disconnect()
@@ -183,37 +233,78 @@ object OfflineDownloads {
         streamUrl: String,
         meta: DownloadMeta? = null
     ): Boolean {
-        if (episodeUrl.isBlank() || !streamUrl.startsWith("http", ignoreCase = true)) return false
-        if (!hasEnoughStorage(context)) return false
+        if (episodeUrl.isBlank() || !isHttpUrl(streamUrl)) return false
+        val app = context.applicationContext
+        if (!hasEnoughStorage(app)) return false
         val id = downloadIdFor(episodeUrl)
         val request = DownloadRequest.Builder(id, Uri.parse(streamUrl)).build()
-        val ok = runCatching {
+        val prevMeta = if (meta != null) {
+            synchronized(metaLock) {
+                val map = loadAllMeta(app).toMutableMap()
+                val old = map[id]
+                map[id] = meta.copy(id = id, streamUrl = streamUrl)
+                saveAllMetaLocked(app, map)
+                old
+            }
+        } else null
+
+        val ok = enqueueAdd(app, request)
+        if (!ok && meta != null) {
+            synchronized(metaLock) {
+                val map = loadAllMeta(app).toMutableMap()
+                if (prevMeta != null) map[id] = prevMeta else map.remove(id)
+                saveAllMetaLocked(app, map)
+            }
+        }
+        return ok
+    }
+
+    fun retryDownload(context: Context, id: String): Boolean {
+        val app = context.applicationContext
+        val meta = loadAllMeta(app)[id] ?: return false
+        if (!isHttpUrl(meta.streamUrl)) return false
+        if (!hasEnoughStorage(app)) return false
+        val request = DownloadRequest.Builder(id, Uri.parse(meta.streamUrl)).build()
+        return enqueueAdd(app, request)
+    }
+
+    private fun enqueueAdd(app: Context, request: DownloadRequest): Boolean {
+        val foregroundAttempt = runCatching {
             DownloadService.sendAddDownload(
-                context.applicationContext,
+                app,
                 ZoetDownloadService::class.java,
                 request,
                 /* foreground = */ true
             )
             true
         }.getOrDefault(false)
-        if (ok && meta != null) {
-            val map = loadAllMeta(context).toMutableMap()
-            map[id] = meta.copy(id = id, streamUrl = streamUrl)
-            saveAllMeta(context, map)
-        }
-        return ok
+        if (foregroundAttempt) return true
+        // Android 12+ may restrict starting a foreground service in background states.
+        return runCatching {
+            DownloadService.sendAddDownload(
+                app,
+                ZoetDownloadService::class.java,
+                request,
+                /* foreground = */ false
+            )
+            true
+        }.getOrDefault(false)
     }
 
     fun removeDownloadById(context: Context, id: String) {
-        val map = loadAllMeta(context).toMutableMap()
-        val removed = map.remove(id)
+        val app = context.applicationContext
+        val removed = synchronized(metaLock) {
+            val map = loadAllMeta(app).toMutableMap()
+            val entry = map.remove(id)
+            saveAllMetaLocked(app, map)
+            entry
+        }
         if (removed != null && removed.subtitleLocalPath.isNotBlank()) {
             runCatching { File(removed.subtitleLocalPath).delete() }
         }
-        saveAllMeta(context, map)
         runCatching {
             DownloadService.sendRemoveDownload(
-                context.applicationContext,
+                app,
                 ZoetDownloadService::class.java,
                 id,
                 /* foreground = */ false
@@ -234,6 +325,15 @@ object OfflineDownloads {
                 }
             }
         }
-        return result
+        return result.sortedWith(
+            compareByDescending<Download> {
+                it.state == Download.STATE_DOWNLOADING || it.state == Download.STATE_QUEUED
+            }.thenByDescending { it.updateTimeMs }
+        )
+    }
+
+    private fun isHttpUrl(raw: String): Boolean {
+        val lower = raw.trim().lowercase()
+        return lower.startsWith("https://") || lower.startsWith("http://")
     }
 }

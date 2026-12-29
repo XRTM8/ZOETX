@@ -1,10 +1,21 @@
 package com.otium.zoet.ui.screens
 
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -16,7 +27,9 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.GridItemSpan
@@ -24,16 +37,18 @@ import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Clear
+import androidx.compose.material.icons.filled.CloudOff
+import androidx.compose.material.icons.filled.History
 import androidx.compose.material.icons.filled.Search
+import androidx.compose.material.icons.filled.SearchOff
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.FilterChip
-import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -58,19 +73,29 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.style.TextDirection
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.otium.zoet.data.CatalogueItem
 import com.otium.zoet.data.CategoryItem
 import com.otium.zoet.ui.SearchUiState
+import com.otium.zoet.ui.components.CapsuleOption
 import com.otium.zoet.ui.components.PosterCard
 import com.otium.zoet.ui.components.QuickActionSheet
+import com.otium.zoet.ui.components.ZoetAnimatedPill
+import com.otium.zoet.ui.components.ZoetCapsuleStyle
+import com.otium.zoet.ui.components.ZoetPosterSkeletonGrid
+import com.otium.zoet.ui.components.ZoetSegmentedCapsule
+import com.otium.zoet.ui.components.ZoetStatusState
 import com.otium.zoet.ui.theme.ZoetBorder
+import com.otium.zoet.ui.theme.ZoetPrimary
 import com.otium.zoet.ui.theme.ZoetSurface
-import com.otium.zoet.ui.theme.ZoetSurfaceVariant
+import com.otium.zoet.ui.theme.ZoetTextSecondary
+import com.otium.zoet.ui.util.ZoetBidi
 import kotlinx.coroutines.delay
 
 @Composable
@@ -92,11 +117,40 @@ fun SearchScreen(
 ) {
     val focusRequester = remember { FocusRequester() }
     val keyboardController = LocalSoftwareKeyboardController.current
-    val gridState = rememberLazyGridState()
+    val categoryGridState = rememberLazyGridState()
+    val resultsGridState = rememberLazyGridState()
     var quickActionItem by remember { mutableStateOf<CatalogueItem?>(null) }
+    var resultTypeFilter by remember(state.query) { mutableStateOf("all") }
 
     val activeCategory = state.selectedCategory
     val browsingCategory = state.query.isBlank() && activeCategory != null
+    val navBottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
+    val gridBottomPadding = 116.dp + navBottom
+
+    val kindFilterOptions = remember {
+        listOf(
+            CapsuleOption("series", "مسلسلات"),
+            CapsuleOption("movies", "أفلام")
+        )
+    }
+
+    val resultFilterOptions = remember {
+        listOf(
+            CapsuleOption("all", "الكل"),
+            CapsuleOption("series", "مسلسلات"),
+            CapsuleOption("movies", "أفلام")
+        )
+    }
+
+    val hasMixedKinds = remember(state.items) {
+        val kinds = state.items.map { it.kind }.toSet()
+        "series" in kinds && "movies" in kinds
+    }
+
+    val filteredSearchItems = remember(state.items, resultTypeFilter, hasMixedKinds) {
+        if (!hasMixedKinds || resultTypeFilter == "all") state.items
+        else state.items.filter { it.kind == resultTypeFilter }
+    }
 
     val shouldLoadMore by remember(
         state.items.size,
@@ -108,7 +162,7 @@ fun SearchScreen(
         browsingCategory
     ) {
         derivedStateOf {
-            val info = gridState.layoutInfo
+            val info = if (browsingCategory) categoryGridState.layoutInfo else resultsGridState.layoutInfo
             val lastVisible = info.visibleItemsInfo.lastOrNull()?.index ?: 0
             if (browsingCategory) {
                 state.categoryHasNext &&
@@ -144,268 +198,396 @@ fun SearchScreen(
 
     LaunchedEffect(state.query) {
         val trimmed = state.query.trim()
-        if (trimmed.length >= 2 && trimmed != lastAutoSearched) {
+        if (trimmed.isEmpty()) {
+            lastAutoSearched = ""
+        } else if (trimmed.length >= 2 && trimmed != lastAutoSearched) {
             delay(450)
             lastAutoSearched = trimmed
             onSearch(null)
         }
     }
 
-    Column(modifier = Modifier.fillMaxSize()) {
-        OutlinedTextField(
-            value = state.query,
-            onValueChange = onQueryChange,
-            placeholder = {
-                Text(
-                    text = "ابحث عن فيلم أو مسلسل…",
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    style = MaterialTheme.typography.bodyMedium.copy(
-                        textDirection = androidx.compose.ui.text.style.TextDirection.Rtl
+    val viewMode = when {
+        browsingCategory && activeCategory != null -> "category"
+        state.isLoading -> "loading"
+        state.error != null && state.items.isEmpty() -> "error"
+        state.hasSearched && state.items.isEmpty() && state.query.isNotBlank() -> "empty"
+        state.query.isBlank() -> "browse"
+        else -> "results"
+    }
+
+    BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
+        val isWide = maxWidth >= 600.dp
+        val minCardSize = if (isWide) 168.dp else 148.dp
+
+        Column(modifier = Modifier.fillMaxSize()) {
+            OutlinedTextField(
+                value = state.query,
+                onValueChange = onQueryChange,
+                placeholder = {
+                    Text(
+                        text = "ابحث عن فيلم أو مسلسل…",
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        style = MaterialTheme.typography.bodyMedium.copy(
+                            textDirection = TextDirection.Rtl
+                        ),
+                        color = ZoetTextSecondary
                     )
-                )
-            },
-            singleLine = true,
-            shape = RoundedCornerShape(24.dp),
-            colors = OutlinedTextFieldDefaults.colors(
-                focusedContainerColor = ZoetSurface,
-                unfocusedContainerColor = ZoetSurface,
-                focusedBorderColor = MaterialTheme.colorScheme.primary,
-                unfocusedBorderColor = ZoetBorder
-            ),
-            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
-            keyboardActions = KeyboardActions(onSearch = {
-                keyboardController?.hide()
-                onSearch(null)
-            }),
-            trailingIcon = {
-                Row {
-                    if (state.query.isNotEmpty()) {
-                        IconButton(onClick = { onQueryChange("") }) {
-                            Icon(Icons.Default.Clear, contentDescription = "مسح")
-                        }
-                    }
-                    IconButton(onClick = {
+                },
+                singleLine = true,
+                textStyle = MaterialTheme.typography.bodyMedium.copy(
+                    textDirection = TextDirection.Content
+                ),
+                shape = CircleShape,
+                colors = OutlinedTextFieldDefaults.colors(
+                    focusedContainerColor = ZoetSurface,
+                    unfocusedContainerColor = ZoetSurface,
+                    focusedBorderColor = ZoetPrimary,
+                    unfocusedBorderColor = ZoetBorder,
+                    cursorColor = ZoetPrimary
+                ),
+                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+                keyboardActions = KeyboardActions(onSearch = {
+                    val trimmed = state.query.trim()
+                    if (trimmed.isNotEmpty()) {
+                        lastAutoSearched = trimmed
                         keyboardController?.hide()
                         onSearch(null)
-                    }) {
-                        Icon(Icons.Default.Search, contentDescription = "بحث")
                     }
-                }
-            },
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 16.dp, vertical = 12.dp)
-                .focusRequester(focusRequester)
-        )
-
-        if (recentSearches.isNotEmpty() && state.query.isBlank() && !browsingCategory && !state.isLoading) {
-            val dedupedRecents = remember(recentSearches) {
-                com.otium.zoet.ui.util.ZoetBidi.dedupeRecentSearches(recentSearches)
-            }
-            LazyRow(
-                contentPadding = PaddingValues(horizontal = 16.dp),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                }),
+                trailingIcon = {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        if (state.query.isNotEmpty()) {
+                            IconButton(
+                                onClick = {
+                                    lastAutoSearched = ""
+                                    onQueryChange("")
+                                },
+                                modifier = Modifier.size(44.dp)
+                            ) {
+                                Icon(Icons.Default.Clear, contentDescription = "مسح", tint = ZoetTextSecondary)
+                            }
+                        }
+                        IconButton(
+                            onClick = {
+                                val trimmed = state.query.trim()
+                                if (trimmed.isNotEmpty()) {
+                                    lastAutoSearched = trimmed
+                                    keyboardController?.hide()
+                                    onSearch(null)
+                                }
+                            },
+                            modifier = Modifier.size(44.dp)
+                        ) {
+                            Icon(Icons.Default.Search, contentDescription = "بحث", tint = ZoetPrimary)
+                        }
+                    }
+                },
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(bottom = 8.dp)
-            ) {
-                items(dedupedRecents) { q ->
-                    FilterChip(
-                        selected = false,
-                        onClick = {
-                            keyboardController?.hide()
-                            onSearch(q)
-                        },
-                        label = { Text(q) },
-                        shape = RoundedCornerShape(18.dp),
-                        colors = FilterChipDefaults.filterChipColors(containerColor = ZoetSurfaceVariant)
-                    )
-                }
-            }
-        }
+                    .padding(horizontal = 16.dp, vertical = 12.dp)
+                    .focusRequester(focusRequester)
+            )
 
-        when {
-            browsingCategory && activeCategory != null -> {
-                Row(
+            if (recentSearches.isNotEmpty() && state.query.isBlank() && !browsingCategory && !state.isLoading) {
+                val dedupedRecents = remember(recentSearches) {
+                    ZoetBidi.dedupeRecentSearches(recentSearches)
+                }
+                LazyRow(
+                    contentPadding = PaddingValues(horizontal = 16.dp),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(horizontal = 16.dp, vertical = 4.dp),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
+                        .padding(bottom = 10.dp)
                 ) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        IconButton(onClick = onClearCategory) {
-                            Icon(
-                                Icons.AutoMirrored.Filled.ArrowBack,
-                                contentDescription = "رجوع للفئات",
-                                tint = Color.White
-                            )
-                        }
-                        Spacer(modifier = Modifier.width(4.dp))
-                        Text(
-                            text = activeCategory.name,
-                            style = MaterialTheme.typography.titleMedium,
-                            fontWeight = FontWeight.Bold,
-                            color = Color.White
+                    items(dedupedRecents, key = { it }) { q ->
+                        ZoetAnimatedPill(
+                            label = q,
+                            icon = Icons.Default.History,
+                            height = 36.dp,
+                            onClick = {
+                                lastAutoSearched = q.trim()
+                                keyboardController?.hide()
+                                onSearch(q)
+                            }
                         )
                     }
-                    Surface(
-                        color = ZoetSurface,
-                        shape = RoundedCornerShape(20.dp),
-                        border = BorderStroke(1.dp, ZoetBorder)
-                    ) {
-                        Row(modifier = Modifier.padding(3.dp)) {
-                            CategoryKindTab("مسلسلات", state.categoryKind == "series") {
-                                onSelectCategoryKind("series")
-                            }
-                            CategoryKindTab("أفلام", state.categoryKind == "movies") {
-                                onSelectCategoryKind("movies")
-                            }
-                        }
-                    }
                 }
+            }
 
-                when {
-                    state.isCategoryLoading -> {
-                        Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                            CircularProgressIndicator()
-                        }
-                    }
-                    state.categoryError != null && state.categoryItems.isEmpty() -> {
-                        Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                            Text(
-                                text = state.categoryError,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                        }
-                    }
-                    state.categoryItems.isEmpty() -> {
-                        Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                            Text(
-                                text = "لا توجد أعمال في هذه الفئة",
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                        }
-                    }
-                    else -> {
-                        LazyVerticalGrid(
-                            state = gridState,
-                            columns = GridCells.Adaptive(minSize = 156.dp),
-                            contentPadding = PaddingValues(
-                                start = 14.dp,
-                                end = 14.dp,
-                                top = 8.dp,
-                                bottom = 124.dp + WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
-                            ),
-                            horizontalArrangement = Arrangement.spacedBy(12.dp),
-                            verticalArrangement = Arrangement.spacedBy(16.dp),
-                            modifier = Modifier.fillMaxSize()
-                        ) {
-                            items(state.categoryItems, key = { it.url }, contentType = { "poster" }) { item ->
-                                PosterCard(
-                                    item = item,
-                                    onClick = { onItemClick(item) },
-                                    onLongClick = { quickActionItem = item }
+            AnimatedContent(
+                targetState = viewMode,
+                transitionSpec = { fadeIn() togetherWith fadeOut() },
+                label = "search_mode",
+                modifier = Modifier.fillMaxSize()
+            ) { mode ->
+                when (mode) {
+                    "category" -> {
+                        val cat = activeCategory ?: return@AnimatedContent
+                        Column(modifier = Modifier.fillMaxSize()) {
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(start = 8.dp, end = 16.dp, top = 2.dp, bottom = 8.dp),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    modifier = Modifier.weight(1f)
+                                ) {
+                                    IconButton(onClick = onClearCategory, modifier = Modifier.size(48.dp)) {
+                                        Icon(
+                                            Icons.AutoMirrored.Filled.ArrowBack,
+                                            contentDescription = "رجوع للفئات",
+                                            tint = Color.White
+                                        )
+                                    }
+                                    Spacer(modifier = Modifier.width(4.dp))
+                                    Text(
+                                        text = cat.name,
+                                        style = MaterialTheme.typography.titleMedium.copy(
+                                            textDirection = TextDirection.Rtl
+                                        ),
+                                        fontWeight = FontWeight.Bold,
+                                        color = Color.White,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                }
+                                ZoetSegmentedCapsule(
+                                    options = kindFilterOptions,
+                                    selected = state.categoryKind,
+                                    onSelect = onSelectCategoryKind,
+                                    style = ZoetCapsuleStyle.PRIMARY,
+                                    height = 34.dp,
+                                    horizontalPadding = 8.dp,
+                                    modifier = Modifier.width(152.dp)
                                 )
                             }
-                            if (state.isCategoryAppending) {
-                                item(span = { GridItemSpan(maxLineSpan) }) {
-                                    Box(
-                                        modifier = Modifier
-                                            .fillMaxWidth()
-                                            .padding(16.dp),
-                                        contentAlignment = Alignment.Center
+
+                            when {
+                                state.isCategoryLoading -> {
+                                    ZoetPosterSkeletonGrid(
+                                        minCardSize = minCardSize,
+                                        contentPadding = PaddingValues(
+                                            start = 14.dp,
+                                            end = 14.dp,
+                                            top = 4.dp,
+                                            bottom = gridBottomPadding
+                                        )
+                                    )
+                                }
+                                state.categoryError != null && state.categoryItems.isEmpty() -> {
+                                    ZoetStatusState(
+                                        icon = Icons.Default.CloudOff,
+                                        title = "تعذر تحميل الفئة",
+                                        subtitle = state.categoryError,
+                                        actionLabel = "إعادة المحاولة",
+                                        onAction = { onSelectCategory(cat) },
+                                        modifier = Modifier.padding(bottom = 96.dp)
+                                    )
+                                }
+                                state.categoryItems.isEmpty() -> {
+                                    ZoetStatusState(
+                                        icon = Icons.Default.SearchOff,
+                                        title = "لا توجد أعمال في هذه الفئة",
+                                        modifier = Modifier.padding(bottom = 96.dp)
+                                    )
+                                }
+                                else -> {
+                                    LazyVerticalGrid(
+                                        state = categoryGridState,
+                                        columns = GridCells.Adaptive(minSize = minCardSize),
+                                        contentPadding = PaddingValues(
+                                            start = 14.dp,
+                                            end = 14.dp,
+                                            top = 4.dp,
+                                            bottom = gridBottomPadding
+                                        ),
+                                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                                        verticalArrangement = Arrangement.spacedBy(18.dp),
+                                        modifier = Modifier.fillMaxSize()
                                     ) {
-                                        CircularProgressIndicator()
+                                        items(
+                                            state.categoryItems,
+                                            key = { it.url },
+                                            contentType = { "poster" }
+                                        ) { item ->
+                                            PosterCard(
+                                                item = item,
+                                                onClick = { onItemClick(item) },
+                                                onLongClick = { quickActionItem = item }
+                                            )
+                                        }
+                                        if (state.isCategoryAppending) {
+                                            item(span = { GridItemSpan(maxLineSpan) }, contentType = { "footer" }) {
+                                                Box(
+                                                    modifier = Modifier
+                                                        .fillMaxWidth()
+                                                        .padding(16.dp),
+                                                    contentAlignment = Alignment.Center
+                                                ) {
+                                                    CircularProgressIndicator(
+                                                        color = ZoetPrimary,
+                                                        strokeWidth = 2.5.dp,
+                                                        modifier = Modifier.size(26.dp)
+                                                    )
+                                                }
+                                            }
+                                        }
                                     }
                                 }
                             }
                         }
                     }
-                }
-            }
-            state.isLoading -> {
-                Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                    CircularProgressIndicator()
-                }
-            }
-            state.error != null -> {
-                Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                    Text(text = state.error, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                }
-            }
-            state.hasSearched && state.items.isEmpty() -> {
-                Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                    Text(text = "لا توجد نتائج", color = MaterialTheme.colorScheme.onSurfaceVariant)
-                }
-            }
-            state.query.isBlank() -> {
-                // Clean editorial category browse — NO duplicated home shows!
-                LazyVerticalGrid(
-                    columns = GridCells.Fixed(2),
-                    contentPadding = PaddingValues(
-                        start = 16.dp,
-                        end = 16.dp,
-                        top = 6.dp,
-                        bottom = 124.dp + WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
-                    ),
-                    horizontalArrangement = Arrangement.spacedBy(12.dp),
-                    verticalArrangement = Arrangement.spacedBy(12.dp),
-                    modifier = Modifier.fillMaxSize()
-                ) {
-                    if (categories.isNotEmpty()) {
-                        item(span = { GridItemSpan(maxLineSpan) }) {
-                            Text(
-                                text = "تصفّح حسب الفئة",
-                                style = MaterialTheme.typography.titleSmall,
-                                fontWeight = FontWeight.SemiBold,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                modifier = Modifier.padding(bottom = 4.dp)
+                    "loading" -> {
+                        ZoetPosterSkeletonGrid(
+                            minCardSize = minCardSize,
+                            contentPadding = PaddingValues(
+                                start = 14.dp,
+                                end = 14.dp,
+                                top = 8.dp,
+                                bottom = gridBottomPadding
                             )
-                        }
-                        items(categories, key = { "cat:${it.id}" }) { cat ->
-                            MinimalPatternCategoryCard(
-                                category = cat,
-                                onClick = {
-                                    keyboardController?.hide()
-                                    onSelectCategory(cat)
-                                }
-                            )
-                        }
-                    }
-                }
-            }
-            else -> {
-                LazyVerticalGrid(
-                    state = gridState,
-                    columns = GridCells.Adaptive(minSize = 156.dp),
-                    contentPadding = PaddingValues(
-                        start = 14.dp,
-                        end = 14.dp,
-                        top = 8.dp,
-                        bottom = 124.dp + WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
-                    ),
-                    horizontalArrangement = Arrangement.spacedBy(12.dp),
-                    verticalArrangement = Arrangement.spacedBy(16.dp),
-                    modifier = Modifier.fillMaxSize()
-                ) {
-                    items(state.items, key = { it.url }, contentType = { "poster" }) { item ->
-                        PosterCard(
-                            item = item,
-                            onClick = { onItemClick(item) },
-                            onLongClick = { quickActionItem = item }
                         )
                     }
-                    if (state.isAppending) {
-                        item(span = { GridItemSpan(maxLineSpan) }) {
-                            Box(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(16.dp),
-                                contentAlignment = Alignment.Center
+                    "error" -> {
+                        ZoetStatusState(
+                            icon = Icons.Default.CloudOff,
+                            title = "فشل البحث",
+                            subtitle = state.error,
+                            actionLabel = "إعادة المحاولة",
+                            onAction = { onSearch(state.query) },
+                            modifier = Modifier.padding(bottom = 96.dp)
+                        )
+                    }
+                    "empty" -> {
+                        ZoetStatusState(
+                            icon = Icons.Default.SearchOff,
+                            title = "لا توجد نتائج لـ \"${state.query.trim()}\"",
+                            subtitle = "جرّب كلمة بحث مختلفة أو تصفّح الفئات",
+                            actionLabel = "مسح البحث",
+                            onAction = {
+                                lastAutoSearched = ""
+                                onQueryChange("")
+                            },
+                            modifier = Modifier.padding(bottom = 96.dp)
+                        )
+                    }
+                    "browse" -> {
+                        LazyVerticalGrid(
+                            columns = GridCells.Adaptive(minSize = if (isWide) 180.dp else 156.dp),
+                            contentPadding = PaddingValues(
+                                start = 16.dp,
+                                end = 16.dp,
+                                top = 4.dp,
+                                bottom = gridBottomPadding
+                            ),
+                            horizontalArrangement = Arrangement.spacedBy(12.dp),
+                            verticalArrangement = Arrangement.spacedBy(12.dp),
+                            modifier = Modifier.fillMaxSize()
+                        ) {
+                            if (categories.isNotEmpty()) {
+                                item(
+                                    key = "categories_header",
+                                    span = { GridItemSpan(maxLineSpan) },
+                                    contentType = { "header" }
+                                ) {
+                                    Text(
+                                        text = "تصفّح حسب الفئة",
+                                        style = MaterialTheme.typography.titleSmall.copy(
+                                            textDirection = TextDirection.Rtl
+                                        ),
+                                        fontWeight = FontWeight.SemiBold,
+                                        color = ZoetTextSecondary,
+                                        modifier = Modifier.padding(bottom = 4.dp)
+                                    )
+                                }
+                                items(
+                                    categories,
+                                    key = { "cat:${it.id}" },
+                                    contentType = { "category" }
+                                ) { cat ->
+                                    MinimalPatternCategoryCard(
+                                        category = cat,
+                                        onClick = {
+                                            keyboardController?.hide()
+                                            onSelectCategory(cat)
+                                        }
+                                    )
+                                }
+                            } else {
+                                item(span = { GridItemSpan(maxLineSpan) }) {
+                                    ZoetStatusState(
+                                        icon = Icons.Default.Search,
+                                        title = "ابدأ بالبحث",
+                                        subtitle = "اكتب اسم الفيلم أو المسلسل الذي تبحث عنه",
+                                        modifier = Modifier.padding(top = 64.dp)
+                                    )
+                                }
+                            }
+                        }
+                    }
+                    else -> {
+                        Column(modifier = Modifier.fillMaxSize()) {
+                            if (hasMixedKinds) {
+                                Box(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(horizontal = 16.dp, vertical = 4.dp)
+                                ) {
+                                    ZoetSegmentedCapsule(
+                                        options = resultFilterOptions,
+                                        selected = resultTypeFilter,
+                                        onSelect = { resultTypeFilter = it },
+                                        style = ZoetCapsuleStyle.TONAL,
+                                        height = 36.dp,
+                                        modifier = Modifier.widthIn(max = 280.dp)
+                                    )
+                                }
+                            }
+                            LazyVerticalGrid(
+                                state = resultsGridState,
+                                columns = GridCells.Adaptive(minSize = minCardSize),
+                                contentPadding = PaddingValues(
+                                    start = 14.dp,
+                                    end = 14.dp,
+                                    top = 8.dp,
+                                    bottom = gridBottomPadding
+                                ),
+                                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                                verticalArrangement = Arrangement.spacedBy(18.dp),
+                                modifier = Modifier.fillMaxSize()
                             ) {
-                                CircularProgressIndicator()
+                                items(
+                                    filteredSearchItems,
+                                    key = { it.url },
+                                    contentType = { "poster" }
+                                ) { item ->
+                                    PosterCard(
+                                        item = item,
+                                        onClick = { onItemClick(item) },
+                                        onLongClick = { quickActionItem = item }
+                                    )
+                                }
+                                if (state.isAppending) {
+                                    item(span = { GridItemSpan(maxLineSpan) }, contentType = { "footer" }) {
+                                        Box(
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .padding(16.dp),
+                                            contentAlignment = Alignment.Center
+                                        ) {
+                                            CircularProgressIndicator(
+                                                color = ZoetPrimary,
+                                                strokeWidth = 2.5.dp,
+                                                modifier = Modifier.size(26.dp)
+                                            )
+                                        }
+                                    }
+                                }
                             }
                         }
                     }
@@ -426,48 +608,34 @@ fun SearchScreen(
     }
 }
 
-@Composable
-private fun CategoryKindTab(
-    label: String,
-    selected: Boolean,
-    onClick: () -> Unit
-) {
-    Surface(
-        onClick = onClick,
-        color = if (selected) Color.White else Color.Transparent,
-        shape = RoundedCornerShape(16.dp)
-    ) {
-        Text(
-            text = label,
-            color = if (selected) Color.Black else MaterialTheme.colorScheme.onSurfaceVariant,
-            style = MaterialTheme.typography.labelSmall,
-            fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
-            modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp)
-        )
-    }
-}
-
 /**
  * Editorial minimal category card: muted dark tint + ultra-subtle Canvas
- * geometric pattern (5.5% white opacity). Zero emoji, zero neon, 0 KB assets.
+ * geometric pattern (5.5% white opacity) + tactile press spring. Zero emoji, zero neon.
  */
 @Composable
 private fun MinimalPatternCategoryCard(
     category: CategoryItem,
     onClick: () -> Unit
 ) {
+    val interaction = remember { MutableInteractionSource() }
+    val pressed by interaction.collectIsPressedAsState()
+    val scale by animateFloatAsState(
+        targetValue = if (pressed) 0.96f else 1f,
+        animationSpec = spring(dampingRatio = 0.78f, stiffness = Spring.StiffnessMedium),
+        label = "cat_press"
+    )
     val seed = remember(category.id, category.name) {
         (category.id.toIntOrNull() ?: category.name.hashCode()).let { kotlin.math.abs(it) }
     }
     val accentTint = remember(seed) {
         val palette = listOf(
-            Color(0xFF231417), // muted crimson
-            Color(0xFF131A24), // muted slate blue
-            Color(0xFF111F21), // muted teal
-            Color(0xFF1B1524), // muted plum
-            Color(0xFF221B12), // muted amber
-            Color(0xFF151E16), // muted olive
-            Color(0xFF161626)  // muted indigo
+            Color(0xFF231417),
+            Color(0xFF131A24),
+            Color(0xFF111F21),
+            Color(0xFF1B1524),
+            Color(0xFF221B12),
+            Color(0xFF151E16),
+            Color(0xFF161626)
         )
         palette[seed % palette.size]
     }
@@ -475,21 +643,25 @@ private fun MinimalPatternCategoryCard(
     val shape = RoundedCornerShape(16.dp)
 
     Surface(
-        onClick = onClick,
         shape = shape,
-        color = Color(0xFF121215),
-        border = BorderStroke(1.dp, Color.White.copy(alpha = 0.08f)),
+        color = Color(0xFF111114),
+        border = BorderStroke(1.dp, Color.White.copy(alpha = if (pressed) 0.16f else 0.08f)),
         modifier = Modifier
             .fillMaxWidth()
-            .height(86.dp)
+            .height(88.dp)
+            .graphicsLayer {
+                scaleX = scale
+                scaleY = scale
+            }
             .clip(shape)
+            .clickable(interactionSource = interaction, indication = null, onClick = onClick)
     ) {
         Box(
             modifier = Modifier
                 .fillMaxSize()
                 .background(
                     Brush.linearGradient(
-                        colors = listOf(Color(0xFF111114), accentTint)
+                        colors = listOf(Color(0xFF101013), accentTint)
                     )
                 )
         ) {
@@ -498,7 +670,6 @@ private fun MinimalPatternCategoryCard(
                 val dot = Color.White.copy(alpha = 0.07f)
                 when (patternType) {
                     0 -> {
-                        // Subtle diagonal architectural lines
                         val step = 18.dp.toPx()
                         var x = -size.height
                         while (x < size.width + size.height) {
@@ -512,7 +683,6 @@ private fun MinimalPatternCategoryCard(
                         }
                     }
                     1 -> {
-                        // Concentric minimal arcs anchored to top-start
                         val center = Offset(size.width * 0.14f, size.height * 0.18f)
                         listOf(28f, 52f, 76f, 100f).forEach { r ->
                             drawCircle(
@@ -524,7 +694,6 @@ private fun MinimalPatternCategoryCard(
                         }
                     }
                     2 -> {
-                        // Fine editorial dot grid
                         val step = 16.dp.toPx()
                         val radius = 1.15.dp.toPx()
                         var y = step / 2f
@@ -538,7 +707,6 @@ private fun MinimalPatternCategoryCard(
                         }
                     }
                     else -> {
-                        // Minimal overlapping frame rectangles
                         val w = size.width * 0.34f
                         val h = size.height * 0.68f
                         drawRect(
@@ -560,7 +728,7 @@ private fun MinimalPatternCategoryCard(
             Text(
                 text = category.name,
                 style = MaterialTheme.typography.titleMedium.copy(
-                    textDirection = androidx.compose.ui.text.style.TextDirection.Rtl
+                    textDirection = TextDirection.Rtl
                 ),
                 fontWeight = FontWeight.SemiBold,
                 color = Color(0xFFF4F4F5),

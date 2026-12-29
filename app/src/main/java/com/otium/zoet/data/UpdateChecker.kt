@@ -5,6 +5,7 @@ import android.content.Intent
 import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Build
+import android.os.StatFs
 import android.provider.Settings
 import androidx.core.content.FileProvider
 import com.otium.zoet.BuildConfig
@@ -46,6 +47,9 @@ data class UpdateDownloadState(
 
 object UpdateChecker {
     private const val RELEASES_URL = "https://api.github.com/repos/XRTM8/ZOETX/releases/latest"
+    private const val MAX_JSON_BYTES = 2 * 1024 * 1024 // 2 MB cap
+    private const val MAX_REDIRECTS = 5
+    private const val MIN_UPDATE_FREE_BYTES = 60L * 1024L * 1024L
     private val json = Json { ignoreUnknownKeys = true }
     private val downloadScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private var downloadJob: Job? = null
@@ -53,25 +57,42 @@ object UpdateChecker {
     private val _downloadState = MutableStateFlow(UpdateDownloadState())
     val downloadState: StateFlow<UpdateDownloadState> = _downloadState.asStateFlow()
 
-    fun startDownload(context: Context, url: String, expectedSha256: String = "") {
+    fun startDownload(context: Context, url: String, expectedSha256: String = "", expectedSizeBytes: Long = 0L) {
         if (downloadJob?.isActive == true) return
         val appContext = context.applicationContext
-        _downloadState.value = UpdateDownloadState(isDownloading = true, progress = 0f, statusMessage = null)
+        _downloadState.value = UpdateDownloadState(isDownloading = true, progress = -1f, statusMessage = null)
         downloadJob = downloadScope.launch {
-            val ok = downloadAndInstall(
-                context = appContext,
-                url = url,
-                expectedSha256 = expectedSha256,
-                onProgress = { p ->
-                    _downloadState.value = _downloadState.value.copy(progress = p)
-                }
-            )
-            _downloadState.value = UpdateDownloadState(
-                isDownloading = false,
-                progress = 0f,
-                statusMessage = if (ok) null else "تعذر تنزيل التحديث أو التحقق من توقيعه"
-            )
+            try {
+                val ok = downloadAndInstall(
+                    context = appContext,
+                    url = url,
+                    expectedSha256 = expectedSha256,
+                    expectedSizeBytes = expectedSizeBytes,
+                    onProgress = { p ->
+                        _downloadState.value = _downloadState.value.copy(progress = p)
+                    }
+                )
+                _downloadState.value = UpdateDownloadState(
+                    isDownloading = false,
+                    progress = 0f,
+                    statusMessage = if (ok) null else "تعذر تنزيل التحديث أو التحقق من توقيعه"
+                )
+            } catch (e: CancellationException) {
+                _downloadState.value = UpdateDownloadState(
+                    isDownloading = false,
+                    progress = 0f,
+                    statusMessage = "تم إلغاء التنزيل"
+                )
+                throw e
+            } finally {
+                downloadJob = null
+            }
         }
+    }
+
+    fun cancelDownload() {
+        downloadJob?.cancel()
+        downloadJob = null
     }
 
     suspend fun checkForUpdate(): AppUpdateInfo? = checkForUpdateResult().getOrNull()
@@ -80,17 +101,30 @@ object UpdateChecker {
         var conn: HttpURLConnection? = null
         try {
             conn = (URL(RELEASES_URL).openConnection() as HttpURLConnection).apply {
-                connectTimeout = 10000
-                readTimeout = 10000
+                connectTimeout = 10_000
+                readTimeout = 10_000
                 setRequestProperty("Accept", "application/vnd.github+json")
                 setRequestProperty("User-Agent", "ZOET-Android/${BuildConfig.VERSION_NAME}")
             }
             val code = conn.responseCode
             if (code !in 200..299) {
                 runCatching { conn.errorStream?.close() }
-                return@withContext Result.failure(IllegalStateException("GitHub HTTP $code"))
+                return@withContext Result.failure(IllegalStateException("HTTP $code"))
             }
-            val body = conn.inputStream.bufferedReader().use { it.readText() }
+            val body = conn.inputStream.use { input ->
+                val buf = ByteArray(8 * 1024)
+                val out = java.io.ByteArrayOutputStream()
+                var total = 0
+                while (true) {
+                    ensureActive()
+                    val n = input.read(buf)
+                    if (n == -1) break
+                    total += n
+                    if (total > MAX_JSON_BYTES) error("Response too large")
+                    out.write(buf, 0, n)
+                }
+                out.toString(Charsets.UTF_8.name())
+            }
             val root = json.parseToJsonElement(body).jsonObject
             val tag = root["tag_name"]?.jsonPrimitive?.contentOrNull?.removePrefix("v")?.trim().orEmpty()
             if (tag.isEmpty() || !isNewerVersion(tag, BuildConfig.VERSION_NAME)) {
@@ -134,33 +168,37 @@ object UpdateChecker {
         context: Context,
         url: String,
         expectedSha256: String = "",
+        expectedSizeBytes: Long = 0L,
         onProgress: (Float) -> Unit = {}
     ): Boolean = withContext(Dispatchers.IO) {
         if (!isTrustedDownloadUrl(url)) return@withContext false
 
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && !context.packageManager.canRequestPackageInstalls()) {
             withContext(Dispatchers.Main) {
-                val permIntent = Intent(
-                    Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,
-                    Uri.parse("package:${context.packageName}")
-                ).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                context.startActivity(permIntent)
+                runCatching {
+                    val permIntent = Intent(
+                        Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,
+                        Uri.parse("package:${context.packageName}")
+                    ).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                    context.startActivity(permIntent)
+                }
             }
             return@withContext false
         }
 
         val dir = File(context.cacheDir, "updates").apply { mkdirs() }
+        val minRequired = maxOf(expectedSizeBytes + 20L * 1024L * 1024L, MIN_UPDATE_FREE_BYTES)
+        val freeSpace = runCatching { StatFs(dir.absolutePath).availableBytes }.getOrDefault(0L)
+        if (freeSpace < minRequired) return@withContext false
+
+        val tmpFile = File(dir, "zoet-update.apk.tmp")
         val outFile = File(dir, "zoet-update.apk")
         var conn: HttpURLConnection? = null
         try {
+            if (tmpFile.exists()) tmpFile.delete()
             if (outFile.exists()) outFile.delete()
 
-            conn = (URL(url).openConnection() as HttpURLConnection).apply {
-                connectTimeout = 15000
-                readTimeout = 30000
-                instanceFollowRedirects = true
-                setRequestProperty("User-Agent", "ZOET-Android/${BuildConfig.VERSION_NAME}")
-            }
+            conn = openTrustedConnection(url) ?: return@withContext false
             if (conn.responseCode !in 200..299) {
                 runCatching { conn.errorStream?.close() }
                 return@withContext false
@@ -172,7 +210,7 @@ object UpdateChecker {
             var lastReported = -1f
 
             conn.inputStream.use { input ->
-                outFile.outputStream().use { output ->
+                tmpFile.outputStream().use { output ->
                     while (true) {
                         ensureActive()
                         val read = input.read(buffer)
@@ -191,14 +229,19 @@ object UpdateChecker {
             }
 
             val normalizedHash = parseSha256Digest(expectedSha256)
-            if (normalizedHash.isNotEmpty() && !verifyFileSha256(outFile, normalizedHash)) {
-                outFile.delete()
+            if (normalizedHash.isNotEmpty() && !verifyFileSha256(tmpFile, normalizedHash)) {
+                tmpFile.delete()
                 return@withContext false
             }
 
-            if (!verifyApkPackageAndSigner(context, outFile)) {
-                outFile.delete()
+            if (!verifyApkPackageAndSigner(context, tmpFile)) {
+                tmpFile.delete()
                 return@withContext false
+            }
+
+            if (!tmpFile.renameTo(outFile)) {
+                tmpFile.copyTo(outFile, overwrite = true)
+                tmpFile.delete()
             }
 
             val uri = FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", outFile)
@@ -207,18 +250,46 @@ object UpdateChecker {
                 addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_GRANT_READ_URI_PERMISSION)
             }
             withContext(Dispatchers.Main) {
-                context.startActivity(intent)
+                runCatching { context.startActivity(intent) }.isSuccess
             }
-            true
         } catch (e: CancellationException) {
+            tmpFile.delete()
             outFile.delete()
             throw e
         } catch (_: Throwable) {
+            tmpFile.delete()
             outFile.delete()
             false
         } finally {
             conn?.disconnect()
         }
+    }
+
+    /**
+     * Manually follows redirects while enforcing HTTPS and trusted GitHub hosts on every hop.
+     */
+    private fun openTrustedConnection(initialUrl: String): HttpURLConnection? {
+        var currentUrl = initialUrl
+        repeat(MAX_REDIRECTS + 1) {
+            if (!isTrustedDownloadUrl(currentUrl)) return null
+            val conn = (URL(currentUrl).openConnection() as HttpURLConnection).apply {
+                connectTimeout = 15_000
+                readTimeout = 30_000
+                instanceFollowRedirects = false
+                setRequestProperty("User-Agent", "ZOET-Android/${BuildConfig.VERSION_NAME}")
+            }
+            val code = conn.responseCode
+            if (code in 300..399) {
+                val loc = conn.getHeaderField("Location").orEmpty()
+                runCatching { conn.errorStream?.close() }
+                conn.disconnect()
+                if (loc.isBlank()) return null
+                currentUrl = runCatching { URL(URL(currentUrl), loc).toString() }.getOrNull() ?: return null
+            } else {
+                return conn
+            }
+        }
+        return null
     }
 
     internal fun parseSha256Digest(raw: String?): String {

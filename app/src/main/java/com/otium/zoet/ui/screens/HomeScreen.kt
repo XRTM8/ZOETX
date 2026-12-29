@@ -3,21 +3,26 @@ package com.otium.zoet.ui.screens
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.asPaddingValues
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.GridItemSpan
@@ -26,10 +31,11 @@ import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.CloudOff
 import androidx.compose.material.icons.filled.KeyboardArrowUp
-import androidx.compose.material3.Button
+import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.material.icons.filled.VideoLibrary
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
@@ -38,6 +44,8 @@ import androidx.compose.material3.SmallFloatingActionButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
+import androidx.compose.material3.pulltorefresh.PullToRefreshDefaults
+import androidx.compose.material3.pulltorefresh.rememberPullToRefreshState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
@@ -48,17 +56,25 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.otium.zoet.data.CatalogueItem
 import com.otium.zoet.data.HistoryEntry
 import com.otium.zoet.ui.HomeUiState
+import com.otium.zoet.ui.components.CapsuleOption
 import com.otium.zoet.ui.components.PosterCard
 import com.otium.zoet.ui.components.QuickActionSheet
 import com.otium.zoet.ui.components.ResumeWatchPill
-import com.otium.zoet.ui.theme.ZoetBorder
-import com.otium.zoet.ui.theme.ZoetSurface
+import com.otium.zoet.ui.components.ZoetAnimatedPill
+import com.otium.zoet.ui.components.ZoetCapsuleStyle
+import com.otium.zoet.ui.components.ZoetPosterSkeletonGrid
+import com.otium.zoet.ui.components.ZoetSegmentedCapsule
+import com.otium.zoet.ui.components.ZoetSlidingPillRow
+import com.otium.zoet.ui.components.ZoetStatusState
+import com.otium.zoet.ui.theme.ZoetBorderStrong
+import com.otium.zoet.ui.theme.ZoetPrimary
+import com.otium.zoet.ui.theme.ZoetSurfaceElevated
 import com.otium.zoet.ui.theme.ZoetSurfaceVariant
 import kotlinx.coroutines.launch
 
@@ -80,14 +96,31 @@ fun HomeScreen(
     onItemClick: (CatalogueItem) -> Unit
 ) {
     val scope = rememberCoroutineScope()
+    val pullState = rememberPullToRefreshState()
     var quickActionItem by remember { mutableStateOf<Pair<CatalogueItem, Boolean>?>(null) }
 
-    val shouldLoadMore by remember(state.items.size, state.hasNext, state.isAppending) {
+    val kindOptions = remember {
+        listOf(
+            CapsuleOption("series", "المسلسلات"),
+            CapsuleOption("movies", "الأفلام")
+        )
+    }
+    val sortOptions = remember {
+        listOf(
+            CapsuleOption("desc", "الأحدث إضافة"),
+            CapsuleOption("r_desc", "الأحدث إصداراً"),
+            CapsuleOption("views_desc", "الأكثر مشاهدة"),
+            CapsuleOption("stars_desc", "الأعلى تقييماً")
+        )
+    }
+
+    val shouldLoadMore by remember(state.items.size, state.hasNext, state.isAppending, state.error) {
         derivedStateOf {
             val info = gridState.layoutInfo
             val lastVisible = info.visibleItemsInfo.lastOrNull()?.index ?: 0
             state.hasNext &&
                 !state.isAppending &&
+                state.error == null &&
                 state.items.isNotEmpty() &&
                 info.totalItemsCount > 0 &&
                 lastVisible >= (info.totalItemsCount - 10).coerceAtLeast(0)
@@ -102,8 +135,15 @@ fun HomeScreen(
         if (shouldLoadMore) onLoadMore()
     }
 
-    Box(modifier = Modifier.fillMaxSize()) {
+    val navBottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
+    val gridBottomPadding = 116.dp + navBottom
+
+    BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
+        val isWide = maxWidth >= 600.dp
+        val minCardSize = if (isWide) 168.dp else 148.dp
+
         Column(modifier = Modifier.fillMaxSize()) {
+            // Refined AMOLED header with signature sliding kind capsule
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -113,125 +153,155 @@ fun HomeScreen(
             ) {
                 Text(
                     text = "ZOET",
-                    style = MaterialTheme.typography.titleLarge,
+                    style = MaterialTheme.typography.titleLarge.copy(letterSpacing = 1.6.sp),
                     fontWeight = FontWeight.Bold,
                     color = MaterialTheme.colorScheme.onBackground
                 )
 
-                Surface(
-                    color = ZoetSurface,
-                    shape = RoundedCornerShape(24.dp),
-                    border = BorderStroke(1.dp, ZoetBorder)
-                ) {
-                    Row(modifier = Modifier.padding(3.dp)) {
-                        SegmentTab("المسلسلات", state.kind == "series") { onSwitchKind("series") }
-                        SegmentTab("الأفلام", state.kind == "movies") { onSwitchKind("movies") }
-                    }
-                }
+                ZoetSegmentedCapsule(
+                    options = kindOptions,
+                    selected = state.kind,
+                    onSelect = {
+                        onSwitchKind(it)
+                    },
+                    style = ZoetCapsuleStyle.PRIMARY,
+                    height = 38.dp,
+                    modifier = Modifier.width(196.dp)
+                )
             }
 
-            LazyRow(
+            // Sliding spring sort pill row
+            ZoetSlidingPillRow(
+                options = sortOptions,
+                selected = state.selectedSort,
+                onSelect = onSelectSort,
+                style = ZoetCapsuleStyle.TONAL,
                 contentPadding = PaddingValues(horizontal = 16.dp),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                modifier = Modifier.padding(bottom = 6.dp)
-            ) {
-                val sorts = listOf(
-                    "desc" to "الأحدث إضافة",
-                    "r_desc" to "الأحدث إصداراً",
-                    "views_desc" to "الأكثر مشاهدة",
-                    "stars_desc" to "الأعلى تقييماً"
-                )
-                items(sorts, key = { it.first }) { (code, label) ->
-                    val selected = state.selectedSort == code
-                    Surface(
-                        color = if (selected) MaterialTheme.colorScheme.primary else ZoetSurface,
-                        shape = RoundedCornerShape(18.dp),
-                        border = BorderStroke(1.dp, if (selected) MaterialTheme.colorScheme.primary else ZoetBorder),
-                        onClick = { onSelectSort(code) }
-                    ) {
-                        Text(
-                            text = label,
-                            color = if (selected) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurfaceVariant,
-                            style = MaterialTheme.typography.labelMedium,
-                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp)
-                        )
-                    }
-                }
-            }
+                pillHeight = 34.dp,
+                modifier = Modifier.padding(bottom = 8.dp)
+            )
 
             PullToRefreshBox(
                 isRefreshing = state.isLoading && state.items.isNotEmpty(),
                 onRefresh = onRetry,
+                state = pullState,
+                indicator = {
+                    PullToRefreshDefaults.Indicator(
+                        state = pullState,
+                        isRefreshing = state.isLoading && state.items.isNotEmpty(),
+                        containerColor = ZoetSurfaceElevated,
+                        color = ZoetPrimary,
+                        modifier = Modifier.align(Alignment.TopCenter)
+                    )
+                },
                 modifier = Modifier.fillMaxSize()
             ) {
                 when {
                     state.isLoading && state.items.isEmpty() -> {
-                        Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                            CircularProgressIndicator()
-                        }
-                    }
-                    state.error != null && state.items.isEmpty() -> {
-                        Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                            Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                                Text(text = state.error, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                                Spacer(modifier = Modifier.height(12.dp))
-                                Button(onClick = onRetry) { Text("إعادة المحاولة") }
-                            }
-                        }
-                    }
-                    else -> {
-                        LazyVerticalGrid(
-                            state = gridState,
-                            columns = GridCells.Adaptive(minSize = 156.dp),
+                        ZoetPosterSkeletonGrid(
+                            minCardSize = minCardSize,
                             contentPadding = PaddingValues(
                                 start = 14.dp,
                                 end = 14.dp,
                                 top = 4.dp,
-                                bottom = 124.dp + WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
+                                bottom = gridBottomPadding
+                            )
+                        )
+                    }
+                    state.error != null && state.items.isEmpty() -> {
+                        ZoetStatusState(
+                            icon = Icons.Default.CloudOff,
+                            title = "تعذر تحميل القائمة",
+                            subtitle = state.error,
+                            actionLabel = "إعادة المحاولة",
+                            onAction = onRetry,
+                            modifier = Modifier.padding(bottom = 96.dp)
+                        )
+                    }
+                    state.items.isEmpty() -> {
+                        ZoetStatusState(
+                            icon = Icons.Default.VideoLibrary,
+                            title = "لا توجد أعمال متاحة حالياً",
+                            actionLabel = "تحديث",
+                            onAction = onRetry,
+                            modifier = Modifier.padding(bottom = 96.dp)
+                        )
+                    }
+                    else -> {
+                        LazyVerticalGrid(
+                            state = gridState,
+                            columns = GridCells.Adaptive(minSize = minCardSize),
+                            contentPadding = PaddingValues(
+                                start = 14.dp,
+                                end = 14.dp,
+                                top = 4.dp,
+                                bottom = gridBottomPadding
                             ),
                             horizontalArrangement = Arrangement.spacedBy(12.dp),
-                            verticalArrangement = Arrangement.spacedBy(16.dp),
+                            verticalArrangement = Arrangement.spacedBy(18.dp),
                             modifier = Modifier.fillMaxSize()
                         ) {
-                            val recentHistory = history.take(3)
-                            if (recentHistory.size == 1) {
-                                val latest = recentHistory.first()
-                                item(span = { GridItemSpan(maxLineSpan) }) {
-                                    ResumeWatchPill(
-                                        entry = latest,
-                                        onClick = { onResumeHistory(latest) },
-                                        onLongClick = {
-                                            quickActionItem = CatalogueItem(
-                                                id = latest.id,
-                                                title = latest.title,
-                                                poster = latest.poster,
-                                                url = latest.url,
-                                                kind = latest.kind
-                                            ) to true
-                                        }
-                                    )
-                                }
-                            } else if (recentHistory.size > 1) {
-                                item(span = { GridItemSpan(maxLineSpan) }) {
-                                    LazyRow(
-                                        horizontalArrangement = Arrangement.spacedBy(10.dp),
-                                        modifier = Modifier.fillMaxWidth()
+                            val recentHistory = history.take(4)
+                            if (recentHistory.isNotEmpty()) {
+                                item(
+                                    key = "resume_watch_section",
+                                    span = { GridItemSpan(maxLineSpan) },
+                                    contentType = { "resume" }
+                                ) {
+                                    androidx.compose.animation.AnimatedVisibility(
+                                        visible = true,
+                                        enter = fadeIn() + slideInVertically { -it / 4 },
+                                        exit = fadeOut() + slideOutVertically { -it / 4 }
                                     ) {
-                                        items(recentHistory, key = { it.url }) { entry ->
-                                            ResumeWatchPill(
-                                                entry = entry,
-                                                onClick = { onResumeHistory(entry) },
-                                                onLongClick = {
-                                                    quickActionItem = CatalogueItem(
-                                                        id = entry.id,
-                                                        title = entry.title,
-                                                        poster = entry.poster,
-                                                        url = entry.url,
-                                                        kind = entry.kind
-                                                    ) to true
-                                                },
-                                                modifier = Modifier.width(290.dp)
-                                            )
+                                        if (recentHistory.size == 1) {
+                                            val latest = recentHistory.first()
+                                            Box(
+                                                modifier = Modifier
+                                                    .fillMaxWidth()
+                                                    .padding(bottom = 4.dp)
+                                            ) {
+                                                ResumeWatchPill(
+                                                    entry = latest,
+                                                    onClick = { onResumeHistory(latest) },
+                                                    onLongClick = {
+                                                        quickActionItem = CatalogueItem(
+                                                            id = latest.id,
+                                                            title = latest.title,
+                                                            poster = latest.poster,
+                                                            url = latest.url,
+                                                            kind = latest.kind
+                                                        ) to true
+                                                    },
+                                                    modifier = Modifier.widthIn(max = 560.dp)
+                                                )
+                                            }
+                                        } else {
+                                            LazyRow(
+                                                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                                                modifier = Modifier
+                                                    .fillMaxWidth()
+                                                    .padding(bottom = 4.dp)
+                                            ) {
+                                                items(
+                                                    recentHistory,
+                                                    key = { "${it.url}#${it.episodeNumber}" }
+                                                ) { entry ->
+                                                    ResumeWatchPill(
+                                                        entry = entry,
+                                                        onClick = { onResumeHistory(entry) },
+                                                        onLongClick = {
+                                                            quickActionItem = CatalogueItem(
+                                                                id = entry.id,
+                                                                title = entry.title,
+                                                                poster = entry.poster,
+                                                                url = entry.url,
+                                                                kind = entry.kind
+                                                            ) to true
+                                                        },
+                                                        modifier = Modifier.width(if (isWide) 320.dp else 292.dp)
+                                                    )
+                                                }
+                                            }
                                         }
                                     }
                                 }
@@ -246,14 +316,41 @@ fun HomeScreen(
                             }
 
                             if (state.isAppending) {
-                                item(span = { GridItemSpan(maxLineSpan) }, contentType = "footer") {
+                                item(
+                                    key = "append_loading",
+                                    span = { GridItemSpan(maxLineSpan) },
+                                    contentType = { "footer" }
+                                ) {
                                     Box(
                                         modifier = Modifier
                                             .fillMaxWidth()
                                             .padding(16.dp),
                                         contentAlignment = Alignment.Center
                                     ) {
-                                        CircularProgressIndicator()
+                                        CircularProgressIndicator(
+                                            color = ZoetPrimary,
+                                            strokeWidth = 2.5.dp,
+                                            modifier = Modifier.size(26.dp)
+                                        )
+                                    }
+                                }
+                            } else if (state.error != null) {
+                                item(
+                                    key = "append_error",
+                                    span = { GridItemSpan(maxLineSpan) },
+                                    contentType = { "footer" }
+                                ) {
+                                    Box(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .padding(vertical = 10.dp),
+                                        contentAlignment = Alignment.Center
+                                    ) {
+                                        ZoetAnimatedPill(
+                                            label = "تعذر تحميل المزيد — إعادة المحاولة",
+                                            icon = Icons.Default.Refresh,
+                                            onClick = onLoadMore
+                                        )
                                     }
                                 }
                             }
@@ -265,19 +362,25 @@ fun HomeScreen(
 
         AnimatedVisibility(
             visible = showScrollTop,
-            enter = fadeIn(),
-            exit = fadeOut(),
+            enter = fadeIn() + scaleIn(initialScale = 0.85f),
+            exit = fadeOut() + scaleOut(targetScale = 0.85f),
             modifier = Modifier
                 .align(Alignment.BottomStart)
-                .padding(start = 16.dp, bottom = 92.dp)
+                .padding(start = 18.dp, bottom = 88.dp + navBottom)
         ) {
-            SmallFloatingActionButton(
-                onClick = { scope.launch { gridState.animateScrollToItem(0) } },
+            Surface(
                 shape = CircleShape,
-                containerColor = ZoetSurfaceVariant,
-                contentColor = MaterialTheme.colorScheme.primary
+                border = BorderStroke(1.dp, ZoetBorderStrong),
+                shadowElevation = 6.dp
             ) {
-                Icon(Icons.Default.KeyboardArrowUp, contentDescription = "للأعلى")
+                SmallFloatingActionButton(
+                    onClick = { scope.launch { gridState.animateScrollToItem(0) } },
+                    shape = CircleShape,
+                    containerColor = ZoetSurfaceVariant,
+                    contentColor = ZoetPrimary
+                ) {
+                    Icon(Icons.Default.KeyboardArrowUp, contentDescription = "للأعلى")
+                }
             }
         }
     }
@@ -290,23 +393,6 @@ fun HomeScreen(
             onToggleFavourite = { onToggleFavourite(item) },
             onRemoveHistory = { onRemoveHistory(item.url) },
             onDismiss = { quickActionItem = null }
-        )
-    }
-}
-
-@Composable
-private fun SegmentTab(label: String, selected: Boolean, onClick: () -> Unit) {
-    Surface(
-        onClick = onClick,
-        color = if (selected) ZoetSurfaceVariant else Color.Transparent,
-        shape = RoundedCornerShape(20.dp)
-    ) {
-        Text(
-            text = label,
-            style = MaterialTheme.typography.bodySmall,
-            fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
-            color = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp)
         )
     }
 }

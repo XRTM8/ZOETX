@@ -21,12 +21,18 @@ object ExoPlayerFactory {
 
     @OptIn(UnstableApi::class)
     fun create(context: Context): ExoPlayer {
-        val renderersFactory = DefaultRenderersFactory(context)
+        val app = context.applicationContext
+        val renderersFactory = DefaultRenderersFactory(app)
             .setEnableDecoderFallback(true)
-        val trackSelector = DefaultTrackSelector(context)
+        val trackSelector = DefaultTrackSelector(app)
         val loadControl = DefaultLoadControl.Builder()
-            .setBufferDurationsMs(15_000, 50_000, 1_500, 2_500)
-            .setBackBuffer(10_000, true)
+            .setBufferDurationsMs(
+                /* minBufferMs = */ 15_000,
+                /* maxBufferMs = */ 50_000,
+                /* bufferForPlaybackMs = */ 1_200,
+                /* bufferForPlaybackAfterRebufferMs = */ 2_000
+            )
+            .setBackBuffer(/* backBufferDurationMs = */ 15_000, /* retainBackBufferFromKeyframe = */ true)
             .setPrioritizeTimeOverSizeThresholds(false)
             .build()
         val httpFactory = DefaultHttpDataSource.Factory()
@@ -36,19 +42,19 @@ object ExoPlayerFactory {
             .setReadTimeoutMs(20_000)
             .setAllowCrossProtocolRedirects(true)
         val cacheDataSourceFactory = CacheDataSource.Factory()
-            .setCache(OfflineDownloads.getCache(context))
+            .setCache(OfflineDownloads.getCache(app))
             .setUpstreamDataSourceFactory(httpFactory)
             .setCacheWriteDataSinkFactory(null)
             .setFlags(CacheDataSource.FLAG_IGNORE_CACHE_ON_ERROR)
         val mediaSourceFactory = DefaultMediaSourceFactory(cacheDataSourceFactory)
-            .setLoadErrorHandlingPolicy(DefaultLoadErrorHandlingPolicy(4))
+            .setLoadErrorHandlingPolicy(DefaultLoadErrorHandlingPolicy(3))
 
         val audioAttributes = AudioAttributes.Builder()
             .setUsage(C.USAGE_MEDIA)
             .setContentType(C.AUDIO_CONTENT_TYPE_MOVIE)
             .build()
 
-        return ExoPlayer.Builder(context, renderersFactory)
+        return ExoPlayer.Builder(app, renderersFactory)
             .setTrackSelector(trackSelector)
             .setLoadControl(loadControl)
             .setMediaSourceFactory(mediaSourceFactory)
@@ -60,10 +66,10 @@ object ExoPlayerFactory {
     }
 
     fun attachLoudnessEnhancer(audioSessionId: Int): LoudnessEnhancer? {
-        if (audioSessionId == C.AUDIO_SESSION_ID_UNSET) return null
+        if (audioSessionId == C.AUDIO_SESSION_ID_UNSET || audioSessionId == 0) return null
         return runCatching {
             LoudnessEnhancer(audioSessionId).apply {
-                setTargetGain(600)
+                setTargetGain(500)
                 enabled = true
             }
         }.getOrNull()

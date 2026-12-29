@@ -1,23 +1,28 @@
 package com.otium.zoet.ui.components
 
 import android.Manifest
+import android.content.Context
 import android.os.Build
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.material.icons.filled.NotificationsActive
-import com.otium.zoet.data.NewEpisodeWorker
-import com.otium.zoet.data.NotificationHelper
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
@@ -26,9 +31,14 @@ import androidx.compose.material.icons.filled.CleaningServices
 import androidx.compose.material.icons.filled.DeleteOutline
 import androidx.compose.material.icons.filled.Download
 import androidx.compose.material.icons.filled.HighQuality
+import androidx.compose.material.icons.filled.NotificationsActive
+import androidx.compose.material.icons.filled.NotificationsOff
 import androidx.compose.material.icons.filled.SystemUpdate
 import androidx.compose.material.icons.filled.Upload
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.BottomSheetDefaults
 import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
@@ -46,17 +56,16 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
-import kotlinx.coroutines.NonCancellable
-import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
-import java.util.Locale
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextDirection
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import coil.imageLoader
@@ -64,10 +73,22 @@ import com.krmzi.app.RustApi
 import com.otium.zoet.BuildConfig
 import com.otium.zoet.data.AppUpdateInfo
 import com.otium.zoet.data.CrashLog
+import com.otium.zoet.data.NewEpisodeWorker
+import com.otium.zoet.data.NotificationHelper
 import com.otium.zoet.data.UpdateChecker
 import com.otium.zoet.ui.theme.ZoetBorder
+import com.otium.zoet.ui.theme.ZoetBorderStrong
+import com.otium.zoet.ui.theme.ZoetError
+import com.otium.zoet.ui.theme.ZoetOnPrimary
+import com.otium.zoet.ui.theme.ZoetPrimary
 import com.otium.zoet.ui.theme.ZoetSurface
+import com.otium.zoet.ui.theme.ZoetSurfaceElevated
 import com.otium.zoet.ui.theme.ZoetSurfaceVariant
+import com.otium.zoet.ui.theme.ZoetTextSecondary
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import java.util.Locale
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -87,20 +108,16 @@ fun SettingsSheet(
     val clipboard = LocalClipboardManager.current
     val scope = rememberCoroutineScope()
     var lastCrash by remember { mutableStateOf(CrashLog.read(context)) }
+    var showClearHistoryConfirm by remember { mutableStateOf(false) }
+
+    val prefs = remember(context) {
+        context.getSharedPreferences(NewEpisodeWorker.PREFS_NAME, Context.MODE_PRIVATE)
+    }
     var notifEnabled by remember {
         mutableStateOf(
-            context.getSharedPreferences("zoet_notif", 0).getBoolean("episodes_enabled", false)
+            prefs.getBoolean(NewEpisodeWorker.KEY_ENABLED, false) &&
+                NotificationHelper.hasPermission(context)
         )
-    }
-    val notifPermissionLauncher = rememberLauncherForActivityResult(
-        ActivityResultContracts.RequestPermission()
-    ) { granted ->
-        if (granted) {
-            notifEnabled = true
-            context.getSharedPreferences("zoet_notif", 0).edit().putBoolean("episodes_enabled", true).apply()
-            NotificationHelper.ensureChannels(context)
-            NewEpisodeWorker.schedule(context)
-        }
     }
 
     var isChecking by remember { mutableStateOf(false) }
@@ -108,6 +125,22 @@ fun SettingsSheet(
     val isDownloading = downloadState.isDownloading
     val downloadProgress = downloadState.progress
     var statusMessage by remember { mutableStateOf<String?>(null) }
+
+    val notifPermissionLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.RequestPermission()
+    ) { granted ->
+        if (granted) {
+            notifEnabled = true
+            prefs.edit().putBoolean(NewEpisodeWorker.KEY_ENABLED, true).apply()
+            NotificationHelper.ensureChannels(context)
+            NewEpisodeWorker.schedule(context)
+            statusMessage = "تم تفعيل إشعارات الحلقات"
+        } else {
+            notifEnabled = false
+            prefs.edit().putBoolean(NewEpisodeWorker.KEY_ENABLED, false).apply()
+            statusMessage = "يرجى السماح بالإشعارات من إعدادات النظام"
+        }
+    }
 
     val exportLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.CreateDocument("application/json")
@@ -119,7 +152,7 @@ fun SettingsSheet(
                         val data = onExportBackup()
                         val stream = context.contentResolver.openOutputStream(uri)
                             ?: error("تعذر فتح ملف التصدير")
-                        stream.use { it.write(data.toByteArray()) }
+                        stream.use { it.write(data.toByteArray(Charsets.UTF_8)) }
                     }.isSuccess
                 }
                 statusMessage = if (ok) "تم حفظ النسخة الاحتياطية" else "تعذر حفظ النسخة الاحتياطية"
@@ -143,23 +176,95 @@ fun SettingsSheet(
         }
     }
 
+    if (showClearHistoryConfirm) {
+        AlertDialog(
+            onDismissRequest = { showClearHistoryConfirm = false },
+            containerColor = ZoetSurfaceElevated,
+            title = {
+                Text(
+                    "مسح سجل المشاهدة؟",
+                    style = MaterialTheme.typography.titleMedium.copy(textDirection = TextDirection.Rtl)
+                )
+            },
+            text = {
+                Text(
+                    "سيتم حذف جميع العناصر من سجل المشاهدة ومتابعة الحلقات.",
+                    style = MaterialTheme.typography.bodySmall.copy(textDirection = TextDirection.Rtl),
+                    color = ZoetTextSecondary
+                )
+            },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        onClearHistory()
+                        showClearHistoryConfirm = false
+                        statusMessage = "تم مسح سجل المشاهدة"
+                    }
+                ) {
+                    Text("مسح", color = ZoetError)
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showClearHistoryConfirm = false }) {
+                    Text("إلغاء", color = ZoetPrimary)
+                }
+            }
+        )
+    }
+
+    val qualityOptions = remember {
+        listOf(
+            CapsuleOption<String?>(null, "تلقائي"),
+            CapsuleOption<String?>("1080p", "1080p"),
+            CapsuleOption<String?>("720p", "720p"),
+            CapsuleOption<String?>("480p", "480p"),
+            CapsuleOption<String?>("360p", "360p")
+        )
+    }
+
     ModalBottomSheet(
         onDismissRequest = onDismiss,
-        containerColor = ZoetSurface
+        containerColor = ZoetSurfaceElevated,
+        dragHandle = { BottomSheetDefaults.DragHandle(color = ZoetBorderStrong) },
+        shape = RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp)
     ) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
                 .verticalScroll(rememberScrollState())
-                .padding(horizontal = 20.dp, vertical = 8.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp)
+                .navigationBarsPadding()
+                .padding(horizontal = 20.dp, vertical = 6.dp),
+            verticalArrangement = Arrangement.spacedBy(14.dp)
         ) {
-            Text("الإعدادات", style = MaterialTheme.typography.titleMedium)
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Surface(
+                    color = ZoetSurfaceVariant,
+                    shape = CircleShape,
+                    border = BorderStroke(1.dp, ZoetBorder)
+                ) {
+                    Text(
+                        text = "v${BuildConfig.VERSION_NAME}",
+                        style = MaterialTheme.typography.labelSmall.copy(fontFeatureSettings = "tnum"),
+                        color = ZoetTextSecondary,
+                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
+                    )
+                }
+                Text(
+                    "الإعدادات",
+                    style = MaterialTheme.typography.titleMedium.copy(textDirection = TextDirection.Rtl),
+                    fontWeight = FontWeight.Bold
+                )
+            }
 
             // Update card
             Surface(
-                color = ZoetSurfaceVariant,
-                shape = RoundedCornerShape(14.dp),
+                color = ZoetSurface,
+                shape = RoundedCornerShape(18.dp),
+                border = BorderStroke(1.dp, if (availableUpdate != null) ZoetBorderStrong else ZoetBorder),
                 modifier = Modifier.fillMaxWidth()
             ) {
                 Column(
@@ -175,28 +280,37 @@ fun SettingsSheet(
                             Icon(
                                 Icons.Default.SystemUpdate,
                                 contentDescription = null,
-                                tint = MaterialTheme.colorScheme.primary
+                                tint = ZoetPrimary,
+                                modifier = Modifier.size(20.dp)
                             )
                             Spacer(modifier = Modifier.width(10.dp))
                             Column {
-                                Text("تحديثات التطبيق", style = MaterialTheme.typography.bodyMedium)
+                                Text(
+                                    "تحديثات التطبيق",
+                                    style = MaterialTheme.typography.bodyMedium.copy(textDirection = TextDirection.Rtl),
+                                    fontWeight = FontWeight.SemiBold
+                                )
                                 Text(
                                     text = "الإصدار الحالي: ${BuildConfig.VERSION_NAME}",
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    style = MaterialTheme.typography.labelSmall.copy(
+                                        textDirection = TextDirection.Rtl,
+                                        fontFeatureSettings = "tnum"
+                                    ),
+                                    color = ZoetTextSecondary
                                 )
                             }
                         }
                         if (availableUpdate != null && !isDownloading) {
                             Surface(
-                                color = MaterialTheme.colorScheme.primary,
-                                shape = RoundedCornerShape(10.dp)
+                                color = ZoetPrimary,
+                                shape = CircleShape
                             ) {
                                 Text(
                                     text = "v${availableUpdate.versionName}",
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = MaterialTheme.colorScheme.onPrimary,
-                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
+                                    style = MaterialTheme.typography.labelSmall.copy(fontFeatureSettings = "tnum"),
+                                    fontWeight = FontWeight.Bold,
+                                    color = ZoetOnPrimary,
+                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
                                 )
                             }
                         }
@@ -206,27 +320,48 @@ fun SettingsSheet(
                         if (availableUpdate.releaseNotes.isNotEmpty()) {
                             Text(
                                 text = availableUpdate.releaseNotes,
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                style = MaterialTheme.typography.bodySmall.copy(textDirection = TextDirection.Rtl),
+                                color = ZoetTextSecondary,
                                 maxLines = 3,
                                 overflow = TextOverflow.Ellipsis
                             )
                         }
                         if (isDownloading) {
                             Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                                val pct = (downloadProgress * 100).toInt()
-                                Text(
-                                    text = if (downloadProgress > 0f) "جاري التحميل $pct%" else "جاري بدء التحميل...",
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = MaterialTheme.colorScheme.primary
-                                )
-                                if (downloadProgress > 0f) {
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    val label = if (downloadProgress >= 0f) {
+                                        "جاري التحميل ${(downloadProgress * 100).toInt()}%"
+                                    } else "جاري بدء التحميل..."
+                                    Text(
+                                        text = label,
+                                        style = MaterialTheme.typography.labelSmall.copy(fontFeatureSettings = "tnum"),
+                                        color = ZoetPrimary
+                                    )
+                                    TextButton(
+                                        onClick = { UpdateChecker.cancelDownload() },
+                                        contentPadding = PaddingValues(horizontal = 8.dp, vertical = 0.dp)
+                                    ) {
+                                        Text("إلغاء", color = ZoetTextSecondary, style = MaterialTheme.typography.labelSmall)
+                                    }
+                                }
+                                if (downloadProgress >= 0f) {
                                     LinearProgressIndicator(
-                                        progress = { downloadProgress },
+                                        progress = { downloadProgress.coerceIn(0f, 1f) },
+                                        color = ZoetPrimary,
+                                        trackColor = ZoetSurfaceVariant,
+                                        strokeCap = StrokeCap.Round,
                                         modifier = Modifier.fillMaxWidth()
                                     )
                                 } else {
-                                    LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
+                                    LinearProgressIndicator(
+                                        color = ZoetPrimary,
+                                        trackColor = ZoetSurfaceVariant,
+                                        modifier = Modifier.fillMaxWidth()
+                                    )
                                 }
                             }
                         } else {
@@ -238,20 +373,28 @@ fun SettingsSheet(
                                 onClick = {
                                     statusMessage = null
                                     UpdateChecker.startDownload(
-                                        context,
-                                        availableUpdate.downloadUrl,
-                                        availableUpdate.sha256
+                                        context = context,
+                                        url = availableUpdate.downloadUrl,
+                                        expectedSha256 = availableUpdate.sha256,
+                                        expectedSizeBytes = availableUpdate.sizeBytes
                                     )
                                 },
-                                modifier = Modifier.fillMaxWidth()
+                                shape = CircleShape,
+                                colors = ButtonDefaults.buttonColors(
+                                    containerColor = ZoetPrimary,
+                                    contentColor = ZoetOnPrimary
+                                ),
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .height(44.dp)
                             ) {
-                                Text("تنزيل وتثبيت$sizeLabel")
+                                Text("تنزيل وتثبيت$sizeLabel", style = MaterialTheme.typography.labelLarge)
                             }
                             downloadState.statusMessage?.let { msg ->
                                 Text(
                                     text = msg,
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = MaterialTheme.colorScheme.error
+                                    style = MaterialTheme.typography.labelSmall.copy(textDirection = TextDirection.Rtl),
+                                    color = ZoetError
                                 )
                             }
                         }
@@ -266,9 +409,7 @@ fun SettingsSheet(
                                     result
                                         .onSuccess { info ->
                                             onUpdateFound(info)
-                                            if (info == null) {
-                                                statusMessage = "أنت تستخدم أحدث إصدار"
-                                            }
+                                            if (info == null) statusMessage = "أنت تستخدم أحدث إصدار"
                                         }
                                         .onFailure { err ->
                                             statusMessage = "تعذر الفحص: ${err.message ?: "تحقق من الإنترنت"}"
@@ -276,82 +417,161 @@ fun SettingsSheet(
                                 }
                             },
                             enabled = !isChecking,
-                            modifier = Modifier.fillMaxWidth()
+                            shape = CircleShape,
+                            colors = ButtonDefaults.buttonColors(
+                                containerColor = ZoetPrimary,
+                                contentColor = ZoetOnPrimary
+                            ),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(44.dp)
                         ) {
                             if (isChecking) {
                                 CircularProgressIndicator(
-                                    modifier = Modifier.size(18.dp),
+                                    modifier = Modifier.size(16.dp),
                                     strokeWidth = 2.dp,
-                                    color = MaterialTheme.colorScheme.onPrimary
+                                    color = ZoetOnPrimary
                                 )
                                 Spacer(modifier = Modifier.width(8.dp))
-                                Text("جاري الفحص...")
+                                Text("جاري الفحص...", style = MaterialTheme.typography.labelLarge)
                             } else {
-                                Text("التحقق من التحديثات")
+                                Text("التحقق من التحديثات", style = MaterialTheme.typography.labelLarge)
                             }
                         }
-                    }
-
-                    statusMessage?.let { msg ->
-                        Text(
-                            text = msg,
-                            style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
                     }
                 }
             }
 
-            // Preferences & Storage rows
+            // Preferred quality sliding capsule selector
             Surface(
-                color = ZoetSurfaceVariant,
-                shape = RoundedCornerShape(14.dp),
+                color = ZoetSurface,
+                shape = RoundedCornerShape(18.dp),
+                border = BorderStroke(1.dp, ZoetBorder),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Column(
+                    modifier = Modifier.padding(14.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Icon(
+                                Icons.Default.HighQuality,
+                                contentDescription = null,
+                                tint = ZoetTextSecondary,
+                                modifier = Modifier.size(20.dp)
+                            )
+                            Spacer(modifier = Modifier.width(10.dp))
+                            Text(
+                                "الجودة المفضلة",
+                                style = MaterialTheme.typography.bodyMedium.copy(textDirection = TextDirection.Rtl),
+                                fontWeight = FontWeight.Medium
+                            )
+                        }
+                        if (preferredQuality != null) {
+                            TextButton(
+                                onClick = {
+                                    onResetQuality()
+                                    statusMessage = "تمت إعادة تعيين الجودة"
+                                },
+                                contentPadding = PaddingValues(horizontal = 8.dp, vertical = 0.dp)
+                            ) {
+                                Text("تلقائي", style = MaterialTheme.typography.labelSmall, color = ZoetTextSecondary)
+                            }
+                        }
+                    }
+                    ZoetSegmentedCapsule(
+                        options = qualityOptions,
+                        selected = preferredQuality,
+                        onSelect = { onSelectQuality(it) },
+                        style = ZoetCapsuleStyle.PRIMARY,
+                        height = 38.dp,
+                        containerColor = ZoetSurfaceVariant,
+                        horizontalPadding = 4.dp
+                    )
+                }
+            }
+
+            // Notifications + Data + Maintenance
+            Surface(
+                color = ZoetSurface,
+                shape = RoundedCornerShape(18.dp),
+                border = BorderStroke(1.dp, ZoetBorder),
                 modifier = Modifier.fillMaxWidth()
             ) {
                 Column {
-                    val qualityOptions = listOf(null, "1080p", "720p", "480p", "360p")
-                    SettingsRow(
-                        icon = Icons.Default.HighQuality,
-                        title = "الجودة المفضلة",
-                        subtitle = preferredQuality ?: "تلقائي (أعلى جودة)",
-                        trailing = if (preferredQuality != null) {
-                            {
-                                TextButton(onClick = {
-                                    onResetQuality()
-                                    statusMessage = "تمت إعادة تعيين الجودة"
-                                }) {
-                                    Text("إعادة ضبط")
+                    val notifOptions = remember {
+                        listOf(
+                            CapsuleOption(false, "إيقاف"),
+                            CapsuleOption(true, "مفعّل")
+                        )
+                    }
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 14.dp, vertical = 12.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            modifier = Modifier.weight(1f)
+                        ) {
+                            Icon(
+                                if (notifEnabled) Icons.Default.NotificationsActive else Icons.Default.NotificationsOff,
+                                contentDescription = null,
+                                tint = if (notifEnabled) ZoetPrimary else ZoetTextSecondary,
+                                modifier = Modifier.size(20.dp)
+                            )
+                            Spacer(modifier = Modifier.width(12.dp))
+                            Column {
+                                Text(
+                                    "إشعارات الحلقات",
+                                    style = MaterialTheme.typography.bodyMedium.copy(textDirection = TextDirection.Rtl)
+                                )
+                                Text(
+                                    "فحص كل 6 ساعات للمفضلة",
+                                    style = MaterialTheme.typography.labelSmall.copy(textDirection = TextDirection.Rtl),
+                                    color = ZoetTextSecondary
+                                )
+                            }
+                        }
+                        Spacer(modifier = Modifier.width(10.dp))
+                        ZoetSegmentedCapsule(
+                            options = notifOptions,
+                            selected = notifEnabled,
+                            onSelect = { enable ->
+                                if (!enable) {
+                                    notifEnabled = false
+                                    prefs.edit().putBoolean(NewEpisodeWorker.KEY_ENABLED, false).apply()
+                                    NewEpisodeWorker.cancel(context)
+                                    statusMessage = "تم إيقاف إشعارات الحلقات"
+                                } else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+                                    !NotificationHelper.hasPermission(context)
+                                ) {
+                                    notifPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+                                } else if (!NotificationHelper.hasPermission(context)) {
+                                    statusMessage = "الإشعارات معطّلة من إعدادات النظام"
+                                } else {
+                                    notifEnabled = true
+                                    prefs.edit().putBoolean(NewEpisodeWorker.KEY_ENABLED, true).apply()
+                                    NotificationHelper.ensureChannels(context)
+                                    NewEpisodeWorker.schedule(context)
+                                    statusMessage = "تم تفعيل إشعارات الحلقات"
                                 }
-                            }
-                        } else null,
-                        onClick = {
-                            val curIdx = qualityOptions.indexOf(preferredQuality).coerceAtLeast(0)
-                            val next = qualityOptions[(curIdx + 1) % qualityOptions.size]
-                            onSelectQuality(next)
-                        }
-                    )
-                    HorizontalDivider(color = ZoetBorder)
-                    SettingsRow(
-                        icon = Icons.Default.NotificationsActive,
-                        title = "إشعارات الحلقات الجديدة",
-                        subtitle = if (notifEnabled) "مفعّلة (فحص كل 6 ساعات للمفضلة)" else "معطّلة — اضغط للتفعيل",
-                        onClick = {
-                            if (notifEnabled) {
-                                notifEnabled = false
-                                context.getSharedPreferences("zoet_notif", 0).edit().putBoolean("episodes_enabled", false).apply()
-                                NewEpisodeWorker.cancel(context)
-                                statusMessage = "تم إيقاف إشعارات الحلقات"
-                            } else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU && !NotificationHelper.hasPermission(context)) {
-                                notifPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
-                            } else {
-                                notifEnabled = true
-                                context.getSharedPreferences("zoet_notif", 0).edit().putBoolean("episodes_enabled", true).apply()
-                                NotificationHelper.ensureChannels(context)
-                                NewEpisodeWorker.schedule(context)
-                                statusMessage = "تم تفعيل إشعارات الحلقات"
-                            }
-                        }
-                    )
+                            },
+                            style = ZoetCapsuleStyle.PRIMARY,
+                            height = 34.dp,
+                            containerColor = ZoetSurfaceVariant,
+                            horizontalPadding = 8.dp,
+                            modifier = Modifier.width(124.dp)
+                        )
+                    }
+
                     HorizontalDivider(color = ZoetBorder)
                     SettingsRow(
                         icon = Icons.Default.Upload,
@@ -383,29 +603,27 @@ fun SettingsSheet(
                             icon = Icons.Default.DeleteOutline,
                             title = "مسح سجل المشاهدة",
                             subtitle = "حذف جميع العناصر من متابعة المشاهدة والسجل",
-                            onClick = {
-                                onClearHistory()
-                                statusMessage = "تم مسح سجل المشاهدة"
-                            }
+                            tint = ZoetError,
+                            onClick = { showClearHistoryConfirm = true }
                         )
                     }
-                    if (lastCrash != null) {
+                    lastCrash?.let { crash ->
                         HorizontalDivider(color = ZoetBorder)
                         SettingsRow(
                             icon = Icons.Default.BugReport,
                             title = "نسخ تقرير آخر خطأ",
-                            subtitle = lastCrash!!.lines().firstOrNull().orEmpty().take(60),
+                            subtitle = crash.lines().firstOrNull().orEmpty().take(60),
                             trailing = {
                                 TextButton(onClick = {
                                     CrashLog.clear(context)
                                     lastCrash = null
                                     statusMessage = "تم مسح التقرير"
                                 }) {
-                                    Text("مسح")
+                                    Text("مسح", color = ZoetTextSecondary)
                                 }
                             },
                             onClick = {
-                                clipboard.setText(AnnotatedString(lastCrash!!))
+                                clipboard.setText(AnnotatedString(crash))
                                 statusMessage = "تم نسخ تقرير الخطأ"
                             }
                         )
@@ -413,7 +631,29 @@ fun SettingsSheet(
                 }
             }
 
-            Spacer(modifier = Modifier.height(14.dp))
+            AnimatedVisibility(
+                visible = statusMessage != null,
+                enter = fadeIn(),
+                exit = fadeOut()
+            ) {
+                statusMessage?.let { msg ->
+                    Surface(
+                        color = ZoetSurfaceVariant,
+                        shape = CircleShape,
+                        border = BorderStroke(1.dp, ZoetBorderStrong),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Text(
+                            text = msg,
+                            style = MaterialTheme.typography.labelMedium.copy(textDirection = TextDirection.Rtl),
+                            color = ZoetPrimary,
+                            modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp)
+                        )
+                    }
+                }
+            }
+
+            Spacer(modifier = Modifier.height(10.dp))
         }
     }
 }
@@ -423,6 +663,7 @@ private fun SettingsRow(
     icon: ImageVector,
     title: String,
     subtitle: String,
+    tint: androidx.compose.ui.graphics.Color = ZoetTextSecondary,
     trailing: (@Composable () -> Unit)? = null,
     onClick: () -> Unit
 ) {
@@ -431,7 +672,7 @@ private fun SettingsRow(
             .fillMaxWidth()
             .clip(RoundedCornerShape(10.dp))
             .clickable(onClick = onClick)
-            .padding(horizontal = 14.dp, vertical = 12.dp),
+            .padding(horizontal = 14.dp, vertical = 13.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.SpaceBetween
     ) {
@@ -442,22 +683,20 @@ private fun SettingsRow(
             Icon(
                 icon,
                 contentDescription = null,
-                tint = MaterialTheme.colorScheme.onSurfaceVariant
+                tint = tint,
+                modifier = Modifier.size(20.dp)
             )
             Spacer(modifier = Modifier.width(12.dp))
             Column {
                 Text(
                     title,
-                    style = MaterialTheme.typography.bodyMedium.copy(
-                        textDirection = androidx.compose.ui.text.style.TextDirection.Rtl
-                    )
+                    style = MaterialTheme.typography.bodyMedium.copy(textDirection = TextDirection.Rtl),
+                    color = if (tint == ZoetError) ZoetError else MaterialTheme.colorScheme.onBackground
                 )
                 Text(
                     subtitle,
-                    style = MaterialTheme.typography.labelSmall.copy(
-                        textDirection = androidx.compose.ui.text.style.TextDirection.Rtl
-                    ),
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                    style = MaterialTheme.typography.labelSmall.copy(textDirection = TextDirection.Rtl),
+                    color = ZoetTextSecondary
                 )
             }
         }

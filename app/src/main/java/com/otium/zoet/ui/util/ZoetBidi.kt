@@ -1,11 +1,34 @@
 package com.otium.zoet.ui.util
 
+import java.util.Locale
+
 /**
  * BiDi-safe helpers for the hybrid LTR chrome + RTL Arabic content architecture.
  */
 object ZoetBidi {
     private const val RLI = "\u2067"
     private const val PDI = "\u2069"
+
+    /**
+     * Returns true when text contains Arabic script code points.
+     */
+    fun containsArabic(text: String): Boolean {
+        for (ch in text) {
+            if (ch in '\u0600'..'\u06FF' || ch in '\u0750'..'\u077F' || ch in '\u08A0'..'\u08FF') {
+                return true
+            }
+        }
+        return false
+    }
+
+    /**
+     * Isolates Arabic fragments so they never reorder neighboring LTR tokens/separators.
+     */
+    fun isolateIfArabic(text: String): String {
+        val clean = text.trim().replace(RLI, "").replace(PDI, "")
+        if (clean.isEmpty()) return ""
+        return if (containsArabic(clean)) "$RLI$clean$PDI" else clean
+    }
 
     /**
      * Wraps Arabic duration strings (e.g. "2 س 6 د") inside a Right-to-Left Isolate
@@ -30,10 +53,55 @@ object ZoetBidi {
     }
 
     /**
+     * Formats playback milliseconds as H:MM:SS or MM:SS with ASCII digits.
+     */
+    fun formatTimestamp(ms: Long): String {
+        val totalSec = (ms / 1000L).coerceAtLeast(0L)
+        val hours = totalSec / 3600L
+        val mins = (totalSec % 3600L) / 60L
+        val secs = totalSec % 60L
+        return if (hours > 0L) {
+            String.format(Locale.US, "%d:%02d:%02d", hours, mins, secs)
+        } else {
+            String.format(Locale.US, "%02d:%02d", mins, secs)
+        }
+    }
+
+    /**
+     * Formats byte sizes cleanly using ASCII decimal numerals.
+     */
+    fun formatBytes(bytes: Long): String {
+        val safe = bytes.coerceAtLeast(0L)
+        return when {
+            safe >= 1024L * 1024L * 1024L ->
+                String.format(Locale.US, "%.2f GB", safe / (1024.0 * 1024.0 * 1024.0))
+            safe >= 1024L * 1024L ->
+                String.format(Locale.US, "%.1f MB", safe / (1024.0 * 1024.0))
+            safe >= 1024L ->
+                String.format(Locale.US, "%d KB", safe / 1024L)
+            else -> "$safe B"
+        }
+    }
+
+    /**
+     * Extracts a compact honest video quality tag (e.g. "4K", "1080p", "HDR") when present.
+     */
+    fun extractQualityBadge(raw: String): String? {
+        val upper = raw.uppercase(Locale.US)
+        return when {
+            "2160" in upper || "4K" in upper || "UHD" in upper -> "4K"
+            "HDR" in upper -> "HDR"
+            "1080" in upper || "FHD" in upper -> "1080p"
+            "720" in upper -> "720p"
+            else -> null
+        }
+    }
+
+    /**
      * Compact Arabic key ignoring spaces, hamza forms, ta-marbuta, and alif-maqsura.
      */
     fun compactArabicKey(raw: String): String = buildString {
-        for (ch in raw.lowercase()) {
+        for (ch in raw.lowercase(Locale.ROOT)) {
             when (ch) {
                 ' ', '\t', '\n', '\r', '-', '_', 'ـ' -> Unit
                 'أ', 'إ', 'آ', 'ٱ' -> append('ا')

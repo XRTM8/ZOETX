@@ -1,7 +1,18 @@
 package com.otium.zoet.ui.screens
 
 import androidx.activity.compose.BackHandler
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.animateContentSize
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -17,29 +28,31 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.CloudOff
 import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.FavoriteBorder
 import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material.icons.filled.Star
 import androidx.compose.material.icons.filled.SwapVert
 import androidx.compose.material3.Button
-import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.FilterChip
-import androidx.compose.material3.FilterChipDefaults
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -47,28 +60,57 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.platform.LocalContext
-import com.otium.zoet.data.DownloadMeta
-import com.otium.zoet.data.EpisodeMedia
-import com.otium.zoet.data.OfflineDownloads
-import com.otium.zoet.data.ZoetRepository
-import com.otium.zoet.ui.player.QualitySelectionSheet
-import kotlinx.coroutines.launch
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextDirection
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.media3.common.util.UnstableApi
+import androidx.media3.exoplayer.offline.Download
 import coil.compose.AsyncImage
 import com.otium.zoet.data.CatalogueItem
+import com.otium.zoet.data.DownloadMeta
 import com.otium.zoet.data.EpisodeItem
+import com.otium.zoet.data.EpisodeMedia
+import com.otium.zoet.data.OfflineDownloads
+import com.otium.zoet.data.ZoetRepository
 import com.otium.zoet.ui.DetailUiState
+import com.otium.zoet.ui.components.CapsuleOption
 import com.otium.zoet.ui.components.EpisodeRow
+import com.otium.zoet.ui.components.ZoetAnimatedPill
+import com.otium.zoet.ui.components.ZoetBadgePill
+import com.otium.zoet.ui.components.ZoetCapsuleStyle
+import com.otium.zoet.ui.components.ZoetDetailSkeleton
+import com.otium.zoet.ui.components.ZoetSlidingPillRow
+import com.otium.zoet.ui.components.ZoetStatusState
+import com.otium.zoet.ui.player.QualitySelectionSheet
+import com.otium.zoet.ui.theme.ZoetBackground
+import com.otium.zoet.ui.theme.ZoetBorder
+import com.otium.zoet.ui.theme.ZoetBorderStrong
+import com.otium.zoet.ui.theme.ZoetOnPrimary
+import com.otium.zoet.ui.theme.ZoetPrimary
+import com.otium.zoet.ui.theme.ZoetRatingStar
 import com.otium.zoet.ui.theme.ZoetSurface
+import com.otium.zoet.ui.theme.ZoetSurfaceElevated
+import com.otium.zoet.ui.theme.ZoetSurfaceVariant
+import com.otium.zoet.ui.theme.ZoetTextSecondary
+import com.otium.zoet.ui.util.ZoetBidi
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
+@androidx.annotation.OptIn(UnstableApi::class)
 @Composable
 fun DetailScreen(
     state: DetailUiState,
@@ -88,316 +130,574 @@ fun DetailScreen(
     val haptic = LocalHapticFeedback.current
     var downloadNotice by remember { mutableStateOf<String?>(null) }
     var pendingDownload by remember { mutableStateOf<Pair<EpisodeItem, EpisodeMedia>?>(null) }
-    var downloadedIds by remember {
-        mutableStateOf(OfflineDownloads.listDownloads(context).map { it.request.id }.toSet())
+    var downloadStateMap by remember { mutableStateOf<Map<String, Pair<Int, Float>>>(emptyMap()) }
+    var favPop by remember { mutableStateOf(false) }
+
+    val favScale by animateFloatAsState(
+        targetValue = if (favPop) 1.24f else 1f,
+        animationSpec = spring(dampingRatio = 0.5f, stiffness = Spring.StiffnessMedium),
+        label = "fav_pop"
+    )
+
+    LaunchedEffect(favPop) {
+        if (favPop) {
+            delay(180)
+            favPop = false
+        }
     }
+
+    LaunchedEffect(downloadNotice) {
+        if (downloadNotice != null) {
+            delay(2800)
+            downloadNotice = null
+        }
+    }
+
+    // Load download states on IO and poll lightly only while downloads are active.
+    LaunchedEffect(item.url) {
+        while (true) {
+            val map = withContext(Dispatchers.IO) {
+                OfflineDownloads.listDownloads(context).associate { dl ->
+                    dl.request.id to (dl.state to (dl.percentDownloaded / 100f).coerceIn(0f, 1f))
+                }
+            }
+            downloadStateMap = map
+            val hasActive = map.values.any { (st, _) ->
+                st == Download.STATE_DOWNLOADING || st == Download.STATE_QUEUED
+            }
+            if (!hasActive) break
+            delay(1500)
+        }
+    }
+
     BackHandler(onBack = onBack)
 
-    Column(modifier = Modifier.fillMaxSize()) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 8.dp, vertical = 6.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.SpaceBetween
-        ) {
-            IconButton(onClick = onBack) {
-                Icon(
-                    Icons.AutoMirrored.Filled.ArrowBack,
-                    contentDescription = "رجوع",
-                    tint = androidx.compose.ui.graphics.Color.White
-                )
-            }
-            IconButton(onClick = {
-                haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                onToggleFavourite(item)
-            }) {
-                Icon(
-                    imageVector = if (isFavourite) Icons.Default.Favorite else Icons.Default.FavoriteBorder,
-                    contentDescription = "المفضلة",
-                    tint = MaterialTheme.colorScheme.onBackground
-                )
-            }
+    val navBottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
+    val backdropUrl = state.detail?.poster?.ifEmpty { item.poster } ?: item.poster
+
+    Box(modifier = Modifier.fillMaxSize().background(ZoetBackground)) {
+        // Darkened cinema poster backdrop (zero RenderEffect blur cost)
+        if (backdropUrl.isNotBlank()) {
+            AsyncImage(
+                model = backdropUrl,
+                contentDescription = null,
+                contentScale = ContentScale.Crop,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(340.dp)
+                    .align(Alignment.TopCenter)
+                    .graphicsLayer { alpha = 0.24f }
+            )
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(340.dp)
+                    .align(Alignment.TopCenter)
+                    .background(
+                        Brush.verticalGradient(
+                            colors = listOf(
+                                Color.Black.copy(alpha = 0.35f),
+                                Color.Black.copy(alpha = 0.72f),
+                                ZoetBackground
+                            )
+                        )
+                    )
+            )
         }
 
-        when {
-            state.isLoading -> {
-                Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                    CircularProgressIndicator()
-                }
-            }
-            state.error != null -> {
-                Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                        Text(text = state.error, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                        Spacer(modifier = Modifier.height(12.dp))
-                        Button(onClick = onRetry) {
-                            Text("إعادة المحاولة")
-                        }
-                    }
-                }
-            }
-            else -> {
-                val detail = state.detail
-                val episodes = detail?.episodes.orEmpty()
-                val seasons = episodes.map { it.season }.distinct().sorted()
-                var selectedSeason by rememberSaveable(seasons) { mutableIntStateOf(seasons.firstOrNull() ?: 1) }
-                var sortDescending by rememberSaveable { mutableStateOf(false) }
-                val navBottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
-
-                LazyColumn(
-                    contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 16.dp, bottom = 16.dp + navBottom),
-                    verticalArrangement = Arrangement.spacedBy(12.dp),
-                    modifier = Modifier.fillMaxSize()
+        Column(modifier = Modifier.fillMaxSize()) {
+            // Translucent floating header
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 10.dp, vertical = 8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+                Surface(
+                    color = Color.Black.copy(alpha = 0.55f),
+                    shape = CircleShape,
+                    border = BorderStroke(1.dp, Color.White.copy(alpha = 0.14f))
                 ) {
-                    item {
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(14.dp)
-                        ) {
-                            AsyncImage(
-                                model = detail?.poster?.ifEmpty { item.poster } ?: item.poster,
-                                contentDescription = item.title,
-                                contentScale = ContentScale.Crop,
-                                modifier = Modifier
-                                    .width(110.dp)
-                                    .aspectRatio(2f / 3f)
-                                    .clip(RoundedCornerShape(10.dp))
-                                    .background(ZoetSurface)
-                            )
-                            Column(modifier = Modifier.weight(1f)) {
-                                Text(
-                                    text = detail?.title?.ifEmpty { item.title } ?: item.title,
-                                    style = MaterialTheme.typography.titleMedium,
-                                    maxLines = 2,
-                                    overflow = TextOverflow.Ellipsis
-                                )
-                                val metaParts = buildList {
-                                    val y = detail?.year?.ifEmpty { item.year } ?: item.year
-                                    if (y.isNotEmpty()) add(y)
-                                    val r = detail?.rating.orEmpty()
-                                    if (r.isNotEmpty() && r != "0") add("★ $r")
-                                    val d = detail?.duration.orEmpty()
-                                    val formattedDur = com.otium.zoet.ui.util.ZoetBidi.formatDuration(d)
-                                    if (formattedDur.isNotEmpty()) add(formattedDur)
-                                }
-                                if (metaParts.isNotEmpty()) {
-                                    Spacer(modifier = Modifier.height(4.dp))
-                                    Text(
-                                        text = metaParts.joinToString("  •  "),
-                                        style = MaterialTheme.typography.bodySmall,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                                    )
-                                }
-                                val genres = detail?.genres.orEmpty()
-                                if (genres.isNotEmpty()) {
-                                    Spacer(modifier = Modifier.height(4.dp))
-                                    Text(
-                                        text = genres.take(3).joinToString(" • "),
-                                        style = MaterialTheme.typography.labelSmall,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                                    )
-                                }
-                                Spacer(modifier = Modifier.height(12.dp))
-                                if (episodes.isEmpty()) {
-                                    Button(onClick = { onPlayMovie(item) }) {
-                                        Icon(Icons.Default.PlayArrow, contentDescription = null)
-                                        Spacer(modifier = Modifier.width(6.dp))
-                                        Text("تشغيل")
-                                    }
-                                } else {
-                                    val resumeEp = episodes.firstOrNull { it.number == lastWatchedEpisode } ?: episodes.first()
-                                    val btnLabel = if (lastWatchedEpisode > 0) "متابعة الحلقة $lastWatchedEpisode" else "بدء المشاهدة"
-                                    Button(onClick = { onPlayEpisode(item, resumeEp) }) {
-                                        Icon(Icons.Default.PlayArrow, contentDescription = null)
-                                        Spacer(modifier = Modifier.width(6.dp))
-                                        Text(btnLabel)
-                                    }
-                                }
+                    IconButton(onClick = onBack, modifier = Modifier.size(44.dp)) {
+                        Icon(
+                            Icons.AutoMirrored.Filled.ArrowBack,
+                            contentDescription = "رجوع",
+                            tint = Color.White
+                        )
+                    }
+                }
+                Surface(
+                    color = Color.Black.copy(alpha = 0.55f),
+                    shape = CircleShape,
+                    border = BorderStroke(1.dp, Color.White.copy(alpha = 0.14f))
+                ) {
+                    IconButton(
+                        onClick = {
+                            haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                            favPop = true
+                            onToggleFavourite(item)
+                        },
+                        modifier = Modifier.size(44.dp)
+                    ) {
+                        Icon(
+                            imageVector = if (isFavourite) Icons.Default.Favorite else Icons.Default.FavoriteBorder,
+                            contentDescription = "المفضلة",
+                            tint = ZoetPrimary,
+                            modifier = Modifier.graphicsLayer {
+                                scaleX = favScale
+                                scaleY = favScale
                             }
-                        }
+                        )
+                    }
+                }
+            }
+
+            when {
+                state.isLoading -> {
+                    ZoetDetailSkeleton()
+                }
+                state.error != null -> {
+                    ZoetStatusState(
+                        icon = Icons.Default.CloudOff,
+                        title = "تعذر تحميل التفاصيل",
+                        subtitle = state.error,
+                        actionLabel = "إعادة المحاولة",
+                        onAction = onRetry
+                    )
+                }
+                else -> {
+                    val detail = state.detail
+                    val episodes = detail?.episodes.orEmpty()
+                    val seasons = remember(episodes) { episodes.map { it.season }.distinct().sorted() }
+                    var selectedSeason by rememberSaveable(seasons) {
+                        mutableIntStateOf(
+                            episodes.firstOrNull { it.number == lastWatchedEpisode }?.season
+                                ?: seasons.firstOrNull()
+                                ?: 1
+                        )
+                    }
+                    var sortDescending by rememberSaveable { mutableStateOf(false) }
+
+                    val displayTitle = detail?.title?.ifEmpty { item.title } ?: item.title
+                    val isArabicTitle = remember(displayTitle) { ZoetBidi.containsArabic(displayTitle) }
+                    val realBadges = remember(item.edition, detail?.streams) {
+                        buildList {
+                            if (item.edition.isNotBlank()) add(item.edition.trim())
+                            val topStream = detail?.streams?.firstOrNull()?.label.orEmpty()
+                            ZoetBidi.extractQualityBadge(topStream)?.let { if (it !in this) add(it) }
+                        }.distinct().take(3)
                     }
 
-                    val desc = detail?.description?.trim().orEmpty()
-                    if (desc.isNotEmpty()) {
-                        item {
-                            var expanded by remember { mutableStateOf(false) }
-                            Text(
-                                text = desc,
-                                style = MaterialTheme.typography.bodySmall.copy(
-                                    textDirection = androidx.compose.ui.text.style.TextDirection.Rtl,
-                                    textAlign = androidx.compose.ui.text.style.TextAlign.Right
-                                ),
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                maxLines = if (expanded) Int.MAX_VALUE else 3,
-                                overflow = TextOverflow.Ellipsis,
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .clickable { expanded = !expanded }
-                            )
-                        }
+                    val baseEpisodes = remember(episodes, seasons, selectedSeason) {
+                        if (seasons.size > 1) episodes.filter { it.season == selectedSeason } else episodes
+                    }
+                    val visibleEpisodes = remember(baseEpisodes, sortDescending) {
+                        if (sortDescending) baseEpisodes.reversed() else baseEpisodes
                     }
 
-                    val actors = detail?.actors.orEmpty()
-                    if (actors.isNotEmpty()) {
-                        item {
-                            Text(
-                                text = "طاقم العمل: ${actors.joinToString("، ")}",
-                                style = MaterialTheme.typography.labelSmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                        }
-                    }
-
-                    if (seasons.size > 1) {
-                        item {
-                            LazyRow(
-                                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                                modifier = Modifier.fillMaxWidth()
-                            ) {
-                                items(seasons) { s ->
-                                    FilterChip(
-                                        selected = selectedSeason == s,
-                                        onClick = { selectedSeason = s },
-                                        label = { Text("الموسم $s") },
-                                        shape = RoundedCornerShape(18.dp),
-                                        colors = FilterChipDefaults.filterChipColors(
-                                            containerColor = ZoetSurface,
-                                            selectedContainerColor = MaterialTheme.colorScheme.primary,
-                                            selectedLabelColor = MaterialTheme.colorScheme.onPrimary
-                                        )
-                                    )
-                                }
-                            }
-                        }
-                    }
-
-                    val baseEpisodes = if (seasons.size > 1) {
-                        episodes.filter { it.season == selectedSeason }
-                    } else {
-                        episodes
-                    }
-                    val visibleEpisodes = if (sortDescending) baseEpisodes.reversed() else baseEpisodes
-
-                    if (visibleEpisodes.isNotEmpty()) {
-                        item {
+                    LazyColumn(
+                        contentPadding = PaddingValues(
+                            start = 16.dp,
+                            end = 16.dp,
+                            top = 6.dp,
+                            bottom = 28.dp + navBottom
+                        ),
+                        verticalArrangement = Arrangement.spacedBy(14.dp),
+                        modifier = Modifier.fillMaxSize()
+                    ) {
+                        // Hero section
+                        item(key = "hero") {
                             Row(
                                 modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.SpaceBetween,
-                                verticalAlignment = Alignment.CenterVertically
+                                horizontalArrangement = Arrangement.spacedBy(16.dp),
+                                verticalAlignment = Alignment.Top
                             ) {
-                                Text(
-                                    text = "الحلقات (${visibleEpisodes.size})",
-                                    style = MaterialTheme.typography.titleSmall,
-                                    color = MaterialTheme.colorScheme.onBackground
+                                AsyncImage(
+                                    model = backdropUrl,
+                                    contentDescription = displayTitle,
+                                    contentScale = ContentScale.Crop,
+                                    modifier = Modifier
+                                        .width(122.dp)
+                                        .aspectRatio(2f / 3f)
+                                        .clip(RoundedCornerShape(14.dp))
+                                        .background(ZoetSurfaceElevated)
+                                        .border(1.dp, ZoetBorderStrong, RoundedCornerShape(14.dp))
                                 )
-                                IconButton(onClick = { sortDescending = !sortDescending }) {
-                                    Icon(
-                                        Icons.Default.SwapVert,
-                                        contentDescription = "عكس الترتيب",
-                                        tint = MaterialTheme.colorScheme.onSurfaceVariant
+                                Column(
+                                    modifier = Modifier.weight(1f),
+                                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                                ) {
+                                    Text(
+                                        text = displayTitle,
+                                        style = MaterialTheme.typography.titleLarge.copy(
+                                            textDirection = if (isArabicTitle) TextDirection.Rtl else TextDirection.Ltr
+                                        ),
+                                        textAlign = if (isArabicTitle) TextAlign.Right else TextAlign.Left,
+                                        fontWeight = FontWeight.Bold,
+                                        maxLines = 2,
+                                        overflow = TextOverflow.Ellipsis,
+                                        modifier = Modifier.fillMaxWidth()
                                     )
-                                }
-                            }
-                        }
-                        downloadNotice?.let { msg ->
-                            item {
-                                Text(
-                                    text = msg,
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = MaterialTheme.colorScheme.primary,
-                                    modifier = Modifier.padding(bottom = 4.dp)
-                                )
-                            }
-                        }
-                        items(visibleEpisodes, key = { it.url }) { ep ->
-                            val epId = OfflineDownloads.downloadIdFor(ep.url)
-                            val isDownloaded = epId in downloadedIds
-                            EpisodeRow(
-                                episode = ep,
-                                progress = episodeProgress[ep.url] ?: 0f,
-                                isCurrent = ep.number == lastWatchedEpisode,
-                                isDownloaded = isDownloaded,
-                                onDownloadClick = {
-                                    if (isDownloaded) {
-                                        OfflineDownloads.removeDownload(context, ep.url)
-                                        downloadedIds = downloadedIds - epId
-                                        downloadNotice = "تم حذف تنزيل الحلقة ${ep.number}"
-                                    } else {
-                                        scope.launch {
-                                            if (!OfflineDownloads.hasEnoughStorage(context)) {
-                                                downloadNotice = "المساحة الفارغة أقل من 500MB"
-                                                return@launch
+
+                                    // Compact metadata pills row
+                                    val year = detail?.year?.ifEmpty { item.year } ?: item.year
+                                    val rating = detail?.rating?.ifEmpty { item.rating }.orEmpty()
+                                    val duration = ZoetBidi.formatDuration(detail?.duration.orEmpty())
+                                    Row(
+                                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        if (year.isNotEmpty()) {
+                                            ZoetBadgePill(
+                                                text = year,
+                                                containerColor = ZoetSurfaceVariant,
+                                                borderColor = ZoetBorder
+                                            )
+                                        }
+                                        if (rating.isNotEmpty() && rating != "0" && rating != "0.0") {
+                                            Surface(
+                                                color = ZoetSurfaceVariant,
+                                                shape = RoundedCornerShape(7.dp),
+                                                border = BorderStroke(0.75.dp, ZoetBorder)
+                                            ) {
+                                                Row(
+                                                    modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
+                                                    verticalAlignment = Alignment.CenterVertically,
+                                                    horizontalArrangement = Arrangement.spacedBy(3.dp)
+                                                ) {
+                                                    Icon(
+                                                        Icons.Default.Star,
+                                                        contentDescription = null,
+                                                        tint = ZoetRatingStar,
+                                                        modifier = Modifier.size(11.dp)
+                                                    )
+                                                    Text(
+                                                        text = rating,
+                                                        style = MaterialTheme.typography.labelSmall.copy(
+                                                            fontFeatureSettings = "tnum"
+                                                        ),
+                                                        fontWeight = FontWeight.SemiBold,
+                                                        color = Color.White
+                                                    )
+                                                }
                                             }
-                                            downloadNotice = "جاري تجهيز رابط الحلقة ${ep.number}..."
-                                            ZoetRepository().fetchEpisodeMedia(ep.url)
-                                                .onSuccess { media ->
-                                                    if (media.streams.isEmpty()) {
-                                                        downloadNotice = "لا يوجد مصدر متاح للتنزيل"
-                                                    } else {
-                                                        val sortedStreams = media.streams.sortedByDescending {
-                                                            if (it.kind.equals("mp4", ignoreCase = true) ||
-                                                                it.url.substringBefore('?').endsWith(".mp4", ignoreCase = true)
-                                                            ) 1 else 0
-                                                        }
-                                                        pendingDownload = ep to media.copy(streams = sortedStreams)
-                                                        downloadNotice = null
-                                                    }
-                                                }
-                                                .onFailure {
-                                                    downloadNotice = "تعذر الاتصال لجلب رابط التنزيل"
-                                                }
+                                        }
+                                        if (duration.isNotEmpty()) {
+                                            ZoetBadgePill(
+                                                text = duration,
+                                                containerColor = ZoetSurfaceVariant,
+                                                borderColor = ZoetBorder
+                                            )
                                         }
                                     }
-                                },
-                                onClick = { onPlayEpisode(item, ep) }
-                            )
-                        }
-                    }
 
-                    if (state.similar.isNotEmpty()) {
-                        item {
-                            Spacer(modifier = Modifier.height(12.dp))
-                            Text(
-                                text = "أعمال مشابهة",
-                                style = MaterialTheme.typography.titleSmall,
-                                color = MaterialTheme.colorScheme.onBackground
-                            )
-                        }
-                        item {
-                            LazyRow(
-                                horizontalArrangement = Arrangement.spacedBy(12.dp),
-                                modifier = Modifier.fillMaxWidth()
-                            ) {
-                                items(state.similar, key = { it.url }) { sim ->
-                                    Column(
-                                        modifier = Modifier
-                                            .width(116.dp)
-                                            .clickable { onSelectSimilar(sim) }
-                                    ) {
-                                        AsyncImage(
-                                            model = sim.poster,
-                                            contentDescription = sim.title,
-                                            contentScale = ContentScale.Crop,
-                                            modifier = Modifier
-                                                .fillMaxWidth()
-                                                .aspectRatio(2f / 3f)
-                                                .clip(RoundedCornerShape(10.dp))
-                                                .background(ZoetSurface)
-                                        )
-                                        Spacer(modifier = Modifier.height(4.dp))
+                                    if (realBadges.isNotEmpty()) {
+                                        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                            realBadges.forEach { badge ->
+                                                ZoetBadgePill(
+                                                    text = badge,
+                                                    containerColor = Color.White.copy(alpha = 0.12f),
+                                                    contentColor = Color.White,
+                                                    borderColor = Color.White.copy(alpha = 0.22f)
+                                                )
+                                            }
+                                        }
+                                    }
+
+                                    val genres = detail?.genres.orEmpty()
+                                    if (genres.isNotEmpty()) {
                                         Text(
-                                            text = sim.title,
-                                            style = MaterialTheme.typography.labelMedium,
-                                            color = MaterialTheme.colorScheme.onBackground,
+                                            text = genres.take(3).joinToString(" • "),
+                                            style = MaterialTheme.typography.labelSmall.copy(
+                                                textDirection = TextDirection.Rtl
+                                            ),
+                                            color = ZoetTextSecondary,
                                             maxLines = 1,
                                             overflow = TextOverflow.Ellipsis
                                         )
                                     }
+
+                                    Spacer(modifier = Modifier.height(2.dp))
+
+                                    if (episodes.isEmpty()) {
+                                        Button(
+                                            onClick = { onPlayMovie(item) },
+                                            shape = CircleShape,
+                                            colors = ButtonDefaults.buttonColors(
+                                                containerColor = ZoetPrimary,
+                                                contentColor = ZoetOnPrimary
+                                            ),
+                                            contentPadding = PaddingValues(horizontal = 22.dp, vertical = 10.dp),
+                                            modifier = Modifier.height(44.dp)
+                                        ) {
+                                            Icon(Icons.Default.PlayArrow, contentDescription = null, modifier = Modifier.size(20.dp))
+                                            Spacer(modifier = Modifier.width(6.dp))
+                                            Text("تشغيل", style = MaterialTheme.typography.labelLarge)
+                                        }
+                                    } else {
+                                        val resumeEp = episodes.firstOrNull { it.number == lastWatchedEpisode } ?: episodes.first()
+                                        val btnLabel = if (lastWatchedEpisode > 0) "متابعة ح $lastWatchedEpisode" else "بدء المشاهدة"
+                                        Button(
+                                            onClick = { onPlayEpisode(item, resumeEp) },
+                                            shape = CircleShape,
+                                            colors = ButtonDefaults.buttonColors(
+                                                containerColor = ZoetPrimary,
+                                                contentColor = ZoetOnPrimary
+                                            ),
+                                            contentPadding = PaddingValues(horizontal = 20.dp, vertical = 10.dp),
+                                            modifier = Modifier.height(44.dp)
+                                        ) {
+                                            Icon(Icons.Default.PlayArrow, contentDescription = null, modifier = Modifier.size(20.dp))
+                                            Spacer(modifier = Modifier.width(6.dp))
+                                            Text(btnLabel, style = MaterialTheme.typography.labelLarge)
+                                        }
+                                    }
+                                }
+                            }
+                        }
+
+                        // Expandable description
+                        val desc = detail?.description?.trim().orEmpty()
+                        if (desc.isNotEmpty()) {
+                            item(key = "synopsis") {
+                                var expanded by remember { mutableStateOf(false) }
+                                Text(
+                                    text = desc,
+                                    style = MaterialTheme.typography.bodySmall.copy(
+                                        textDirection = TextDirection.Rtl,
+                                        textAlign = TextAlign.Right
+                                    ),
+                                    color = ZoetTextSecondary,
+                                    maxLines = if (expanded) Int.MAX_VALUE else 3,
+                                    overflow = TextOverflow.Ellipsis,
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .animateContentSize(spring(stiffness = Spring.StiffnessMediumLow))
+                                        .clickable { expanded = !expanded }
+                                )
+                            }
+                        }
+
+                        // Cast pills
+                        val actors = detail?.actors.orEmpty()
+                        if (actors.isNotEmpty()) {
+                            item(key = "cast") {
+                                LazyRow(
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                    modifier = Modifier.fillMaxWidth()
+                                ) {
+                                    items(actors.take(12), key = { it }) { actor ->
+                                        Surface(
+                                            color = ZoetSurface,
+                                            shape = CircleShape,
+                                            border = BorderStroke(1.dp, ZoetBorder)
+                                        ) {
+                                            Text(
+                                                text = actor,
+                                                style = MaterialTheme.typography.labelSmall.copy(
+                                                    textDirection = TextDirection.Rtl
+                                                ),
+                                                color = ZoetTextSecondary,
+                                                maxLines = 1,
+                                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp)
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+                        }
+
+                        // Season sliding capsule switcher
+                        if (seasons.size > 1) {
+                            item(key = "seasons") {
+                                val seasonOptions = remember(seasons) {
+                                    seasons.map { CapsuleOption(it, "الموسم $it") }
+                                }
+                                ZoetSlidingPillRow(
+                                    options = seasonOptions,
+                                    selected = selectedSeason,
+                                    onSelect = { selectedSeason = it },
+                                    style = ZoetCapsuleStyle.PRIMARY,
+                                    contentPadding = PaddingValues(0.dp),
+                                    pillHeight = 36.dp
+                                )
+                            }
+                        }
+
+                        if (visibleEpisodes.isNotEmpty()) {
+                            item(key = "episodes_header") {
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Text(
+                                        text = "الحلقات (${visibleEpisodes.size})",
+                                        style = MaterialTheme.typography.titleSmall.copy(
+                                            fontFeatureSettings = "tnum"
+                                        ),
+                                        fontWeight = FontWeight.SemiBold,
+                                        color = MaterialTheme.colorScheme.onBackground
+                                    )
+                                    ZoetAnimatedPill(
+                                        label = if (sortDescending) "الأحدث أولاً" else "الأقدم أولاً",
+                                        icon = Icons.Default.SwapVert,
+                                        selected = sortDescending,
+                                        height = 34.dp,
+                                        onClick = { sortDescending = !sortDescending }
+                                    )
+                                }
+                            }
+                            items(visibleEpisodes, key = { it.url }, contentType = { "episode" }) { ep ->
+                                val epId = OfflineDownloads.downloadIdFor(ep.url)
+                                val dlInfo = downloadStateMap[epId]
+                                val isDownloaded = dlInfo?.first == Download.STATE_COMPLETED
+                                val dlProgress = if (dlInfo?.first == Download.STATE_DOWNLOADING || dlInfo?.first == Download.STATE_QUEUED) {
+                                    dlInfo.second
+                                } else null
+
+                                EpisodeRow(
+                                    episode = ep,
+                                    progress = episodeProgress[ep.url] ?: 0f,
+                                    isCurrent = ep.number == lastWatchedEpisode,
+                                    isDownloaded = isDownloaded,
+                                    downloadProgress = dlProgress,
+                                    onDownloadClick = {
+                                        if (isDownloaded || dlProgress != null) {
+                                            OfflineDownloads.removeDownload(context, ep.url)
+                                            downloadStateMap = downloadStateMap - epId
+                                            downloadNotice = "تم حذف تنزيل الحلقة ${ep.number}"
+                                        } else {
+                                            scope.launch {
+                                                val enough = withContext(Dispatchers.IO) {
+                                                    OfflineDownloads.hasEnoughStorage(context)
+                                                }
+                                                if (!enough) {
+                                                    downloadNotice = "المساحة الفارغة أقل من 500MB"
+                                                    return@launch
+                                                }
+                                                downloadNotice = "جاري تجهيز رابط الحلقة ${ep.number}..."
+                                                ZoetRepository().fetchEpisodeMedia(ep.url)
+                                                    .onSuccess { media ->
+                                                        if (media.streams.isEmpty()) {
+                                                            downloadNotice = "لا يوجد مصدر متاح للتنزيل"
+                                                        } else {
+                                                            val sortedStreams = media.streams.sortedByDescending {
+                                                                if (it.kind.equals("mp4", ignoreCase = true) ||
+                                                                    it.url.substringBefore('?').endsWith(".mp4", ignoreCase = true)
+                                                                ) 1 else 0
+                                                            }
+                                                            pendingDownload = ep to media.copy(streams = sortedStreams)
+                                                            downloadNotice = null
+                                                        }
+                                                    }
+                                                    .onFailure {
+                                                        downloadNotice = "تعذر الاتصال لجلب رابط التنزيل"
+                                                    }
+                                            }
+                                        }
+                                    },
+                                    onClick = { onPlayEpisode(item, ep) }
+                                )
+                            }
+                        }
+
+                        if (state.similar.isNotEmpty()) {
+                            item(key = "similar_divider") {
+                                HorizontalDivider(
+                                    color = ZoetBorder,
+                                    modifier = Modifier.padding(top = 6.dp)
+                                )
+                            }
+                            item(key = "similar_header") {
+                                Text(
+                                    text = "أعمال مشابهة",
+                                    style = MaterialTheme.typography.titleSmall.copy(
+                                        textDirection = TextDirection.Rtl
+                                    ),
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = MaterialTheme.colorScheme.onBackground
+                                )
+                            }
+                            item(key = "similar_row") {
+                                LazyRow(
+                                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                                    modifier = Modifier.fillMaxWidth()
+                                ) {
+                                    items(state.similar, key = { it.url }) { sim ->
+                                        val simArabic = remember(sim.title) { ZoetBidi.containsArabic(sim.title) }
+                                        Column(
+                                            modifier = Modifier
+                                                .width(120.dp)
+                                                .clip(RoundedCornerShape(12.dp))
+                                                .clickable { onSelectSimilar(sim) }
+                                        ) {
+                                            Box(
+                                                modifier = Modifier
+                                                    .fillMaxWidth()
+                                                    .aspectRatio(2f / 3f)
+                                                    .clip(RoundedCornerShape(12.dp))
+                                                    .background(ZoetSurfaceElevated)
+                                                    .border(0.75.dp, Color.White.copy(alpha = 0.08f), RoundedCornerShape(12.dp))
+                                            ) {
+                                                AsyncImage(
+                                                    model = sim.poster,
+                                                    contentDescription = sim.title,
+                                                    contentScale = ContentScale.Crop,
+                                                    modifier = Modifier.fillMaxSize()
+                                                )
+                                                if (sim.rating.isNotBlank() && sim.rating != "0") {
+                                                    ZoetBadgePill(
+                                                        text = "★ ${sim.rating}",
+                                                        modifier = Modifier
+                                                            .align(Alignment.BottomStart)
+                                                            .padding(6.dp)
+                                                    )
+                                                }
+                                            }
+                                            Spacer(modifier = Modifier.height(6.dp))
+                                            Text(
+                                                text = sim.title,
+                                                style = MaterialTheme.typography.labelMedium.copy(
+                                                    textDirection = if (simArabic) TextDirection.Rtl else TextDirection.Ltr
+                                                ),
+                                                color = MaterialTheme.colorScheme.onBackground,
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis
+                                            )
+                                        }
+                                    }
                                 }
                             }
                         }
                     }
+                }
+            }
+        }
+
+        // Animated floating download notice pill
+        AnimatedVisibility(
+            visible = downloadNotice != null,
+            enter = fadeIn() + slideInVertically { it },
+            exit = fadeOut() + slideOutVertically { it },
+            modifier = Modifier
+                .align(Alignment.BottomCenter)
+                .padding(bottom = 24.dp + navBottom, start = 20.dp, end = 20.dp)
+        ) {
+            downloadNotice?.let { msg ->
+                Surface(
+                    color = ZoetSurfaceElevated,
+                    shape = CircleShape,
+                    border = BorderStroke(1.dp, ZoetBorderStrong),
+                    shadowElevation = 8.dp
+                ) {
+                    Text(
+                        text = msg,
+                        style = MaterialTheme.typography.labelMedium.copy(textDirection = TextDirection.Rtl),
+                        color = ZoetPrimary,
+                        modifier = Modifier.padding(horizontal = 18.dp, vertical = 10.dp)
+                    )
                 }
             }
         }
@@ -432,7 +732,7 @@ fun DetailScreen(
                     )
                     val ok = OfflineDownloads.startDownload(context, ep.url, source.url, meta)
                     if (ok) {
-                        downloadedIds = downloadedIds + epId
+                        downloadStateMap = downloadStateMap + (epId to (Download.STATE_QUEUED to 0f))
                         downloadNotice = "بدأ تنزيل الحلقة ${ep.number} (${source.label})"
                     } else {
                         downloadNotice = "تعذر بدء تنزيل الحلقة ${ep.number}"

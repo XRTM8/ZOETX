@@ -62,6 +62,14 @@ fun PlayerSystemUi(
 
     DisposableEffect(exoPlayer) {
         val activity = context as? Activity
+        val originalOrientation = runCatching {
+            activity?.requestedOrientation ?: ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
+        }.getOrDefault(ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED)
+        val originalBrightness = runCatching {
+            activity?.window?.attributes?.screenBrightness
+                ?: WindowManager.LayoutParams.BRIGHTNESS_OVERRIDE_NONE
+        }.getOrDefault(WindowManager.LayoutParams.BRIGHTNESS_OVERRIDE_NONE)
+
         runCatching {
             activity?.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
             activity?.window?.let { window ->
@@ -77,13 +85,18 @@ fun PlayerSystemUi(
                     exoPlayer.currentPosition.coerceAtLeast(0L),
                     exoPlayer.duration.coerceAtLeast(0L)
                 )
-                exoPlayer.release()
+            }
+            runCatching { exoPlayer.release() }
+            runCatching {
                 activity?.window?.let { window ->
                     window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+                    window.attributes = window.attributes.apply {
+                        screenBrightness = originalBrightness
+                    }
                     WindowCompat.getInsetsController(window, window.decorView)
                         .show(WindowInsetsCompat.Type.systemBars())
                 }
-                activity?.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
+                activity?.requestedOrientation = originalOrientation
             }
         }
     }
