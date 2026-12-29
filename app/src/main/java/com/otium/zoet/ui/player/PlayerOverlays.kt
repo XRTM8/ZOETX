@@ -818,9 +818,12 @@ fun PlayerSettingsSheet(
         )
     }
 
+    val isLandscape = androidx.compose.ui.platform.LocalConfiguration.current.orientation ==
+        android.content.res.Configuration.ORIENTATION_LANDSCAPE
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         containerColor = ZoetSurfaceElevated,
+        sheetMaxWidth = if (isLandscape) 400.dp else BottomSheetDefaults.SheetMaxWidth,
         dragHandle = { BottomSheetDefaults.DragHandle(color = ZoetBorderStrong) },
         shape = RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp)
     ) {
@@ -999,9 +1002,12 @@ fun QualitySelectionSheet(
     onSelect: (Int, StreamSource) -> Unit,
     onDismiss: () -> Unit
 ) {
+    val isLandscape = androidx.compose.ui.platform.LocalConfiguration.current.orientation ==
+        android.content.res.Configuration.ORIENTATION_LANDSCAPE
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         containerColor = ZoetSurfaceElevated,
+        sheetMaxWidth = if (isLandscape) 400.dp else BottomSheetDefaults.SheetMaxWidth,
         dragHandle = { BottomSheetDefaults.DragHandle(color = ZoetBorderStrong) },
         shape = RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp)
     ) {
@@ -1053,9 +1059,12 @@ fun EpisodesSelectionSheet(
         if (seasons.size > 1) episodes.filter { it.season == selectedSeason } else episodes
     }
 
+    val isLandscape = androidx.compose.ui.platform.LocalConfiguration.current.orientation ==
+        android.content.res.Configuration.ORIENTATION_LANDSCAPE
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         containerColor = ZoetSurfaceElevated,
+        sheetMaxWidth = if (isLandscape) 400.dp else BottomSheetDefaults.SheetMaxWidth,
         dragHandle = { BottomSheetDefaults.DragHandle(color = ZoetBorderStrong) },
         shape = RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp)
     ) {
