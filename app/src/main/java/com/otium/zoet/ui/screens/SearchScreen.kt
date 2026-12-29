@@ -208,7 +208,7 @@ fun SearchScreen(
     }
 
     val viewMode = when {
-        browsingCategory && activeCategory != null -> "category"
+        browsingCategory -> "category"
         state.isLoading -> "loading"
         state.error != null && state.items.isEmpty() -> "error"
         state.hasSearched && state.items.isEmpty() && state.query.isNotBlank() -> "empty"
@@ -624,31 +624,15 @@ private fun MinimalPatternCategoryCard(
         animationSpec = spring(dampingRatio = 0.78f, stiffness = Spring.StiffnessMedium),
         label = "cat_press"
     )
-    val seed = remember(category.id, category.name) {
-        (category.id.toIntOrNull() ?: category.name.hashCode()).let { kotlin.math.abs(it) }
-    }
-    val accentTint = remember(seed) {
-        val palette = listOf(
-            Color(0xFF231417),
-            Color(0xFF131A24),
-            Color(0xFF111F21),
-            Color(0xFF1B1524),
-            Color(0xFF221B12),
-            Color(0xFF151E16),
-            Color(0xFF161626)
-        )
-        palette[seed % palette.size]
-    }
-    val patternType = seed % 4
-    val shape = RoundedCornerShape(16.dp)
+    val shape = RoundedCornerShape(14.dp)
 
     Surface(
         shape = shape,
-        color = Color(0xFF111114),
-        border = BorderStroke(1.dp, Color.White.copy(alpha = if (pressed) 0.16f else 0.08f)),
+        color = Color(0xFF131313),
+        border = BorderStroke(1.dp, Color.White.copy(alpha = if (pressed) 0.18f else 0.08f)),
         modifier = Modifier
             .fillMaxWidth()
-            .height(88.dp)
+            .height(74.dp)
             .graphicsLayer {
                 scaleX = scale
                 scaleY = scale
@@ -661,82 +645,22 @@ private fun MinimalPatternCategoryCard(
                 .fillMaxSize()
                 .background(
                     Brush.linearGradient(
-                        colors = listOf(Color(0xFF101013), accentTint)
+                        colors = listOf(Color(0xFF161616), Color(0xFF0E0E0E))
                     )
                 )
         ) {
-            Canvas(modifier = Modifier.fillMaxSize()) {
-                val stroke = Color.White.copy(alpha = 0.055f)
-                val dot = Color.White.copy(alpha = 0.07f)
-                when (patternType) {
-                    0 -> {
-                        val step = 18.dp.toPx()
-                        var x = -size.height
-                        while (x < size.width + size.height) {
-                            drawLine(
-                                color = stroke,
-                                start = Offset(x, size.height),
-                                end = Offset(x + size.height, 0f),
-                                strokeWidth = 1.dp.toPx()
-                            )
-                            x += step
-                        }
-                    }
-                    1 -> {
-                        val center = Offset(size.width * 0.14f, size.height * 0.18f)
-                        listOf(28f, 52f, 76f, 100f).forEach { r ->
-                            drawCircle(
-                                color = stroke,
-                                radius = r.dp.toPx(),
-                                center = center,
-                                style = Stroke(width = 1.dp.toPx())
-                            )
-                        }
-                    }
-                    2 -> {
-                        val step = 16.dp.toPx()
-                        val radius = 1.15.dp.toPx()
-                        var y = step / 2f
-                        while (y < size.height) {
-                            var x = step / 2f
-                            while (x < size.width) {
-                                drawCircle(color = dot, radius = radius, center = Offset(x, y))
-                                x += step
-                            }
-                            y += step
-                        }
-                    }
-                    else -> {
-                        val w = size.width * 0.34f
-                        val h = size.height * 0.68f
-                        drawRect(
-                            color = stroke,
-                            topLeft = Offset(10.dp.toPx(), -14.dp.toPx()),
-                            size = Size(w, h),
-                            style = Stroke(width = 1.dp.toPx())
-                        )
-                        drawRect(
-                            color = stroke,
-                            topLeft = Offset(28.dp.toPx(), 10.dp.toPx()),
-                            size = Size(w * 0.72f, h * 0.75f),
-                            style = Stroke(width = 1.dp.toPx())
-                        )
-                    }
-                }
-            }
-
             Text(
                 text = category.name,
                 style = MaterialTheme.typography.titleMedium.copy(
                     textDirection = TextDirection.Rtl
                 ),
                 fontWeight = FontWeight.SemiBold,
-                color = Color(0xFFF4F4F5),
+                color = Color(0xFFF2F2F0),
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
                 modifier = Modifier
-                    .align(Alignment.BottomEnd)
-                    .padding(horizontal = 14.dp, vertical = 12.dp)
+                    .align(Alignment.Center)
+                    .padding(horizontal = 14.dp)
             )
         }
     }

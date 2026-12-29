@@ -75,7 +75,11 @@ fun PosterCard(
     var showFallback by remember(item.poster) { mutableStateOf(item.poster.isBlank()) }
     val isArabicTitle = remember(item.title) { ZoetBidi.containsArabic(item.title) }
     val editionBadge = remember(item.edition) {
-        item.edition.trim().takeIf { it.isNotEmpty() && it.length <= 12 }
+        when (item.edition.trim().lowercase()) {
+            "", "original", "sub", "subbed", "subtitled" -> null
+            "dub", "dubbed" -> "مدبلج"
+            else -> item.edition.trim().takeIf { it.length <= 12 }
+        }
     }
     val hasValidRating = remember(item.rating) {
         item.rating.isNotBlank() && item.rating != "0" && item.rating != "0.0"

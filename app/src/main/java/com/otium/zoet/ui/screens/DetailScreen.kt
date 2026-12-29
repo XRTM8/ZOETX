@@ -330,6 +330,7 @@ fun DetailScreen(
                                 ) {
                                     Text(
                                         text = displayTitle,
+                                        color = ZoetPrimary,
                                         style = MaterialTheme.typography.titleLarge.copy(
                                             textDirection = if (isArabicTitle) TextDirection.Rtl else TextDirection.Ltr
                                         ),
@@ -462,20 +463,37 @@ fun DetailScreen(
                         if (desc.isNotEmpty()) {
                             item(key = "synopsis") {
                                 var expanded by remember { mutableStateOf(false) }
-                                Text(
-                                    text = desc,
-                                    style = MaterialTheme.typography.bodySmall.copy(
-                                        textDirection = TextDirection.Rtl,
-                                        textAlign = TextAlign.Right
-                                    ),
-                                    color = ZoetTextSecondary,
-                                    maxLines = if (expanded) Int.MAX_VALUE else 3,
-                                    overflow = TextOverflow.Ellipsis,
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .animateContentSize(spring(stiffness = Spring.StiffnessMediumLow))
-                                        .clickable { expanded = !expanded }
-                                )
+                                var hasOverflow by remember { mutableStateOf(false) }
+                                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                                    Text(
+                                        text = desc,
+                                        style = MaterialTheme.typography.bodySmall.copy(
+                                            textDirection = TextDirection.Rtl,
+                                            textAlign = TextAlign.Right
+                                        ),
+                                        color = ZoetTextSecondary,
+                                        maxLines = if (expanded) Int.MAX_VALUE else 3,
+                                        overflow = TextOverflow.Ellipsis,
+                                        onTextLayout = { result ->
+                                            if (!expanded) hasOverflow = result.hasVisualOverflow
+                                        },
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .animateContentSize(spring(stiffness = Spring.StiffnessMediumLow))
+                                            .clickable { expanded = !expanded }
+                                    )
+                                    if (hasOverflow || expanded) {
+                                        Text(
+                                            text = if (expanded) "عرض أقل" else "المزيد",
+                                            style = MaterialTheme.typography.labelSmall.copy(textDirection = TextDirection.Rtl),
+                                            color = androidx.compose.ui.graphics.Color(0xFFE0B45B),
+                                            modifier = Modifier
+                                                .align(Alignment.End)
+                                                .clickable { expanded = !expanded }
+                                                .padding(vertical = 2.dp)
+                                        )
+                                    }
+                                }
                             }
                         }
 

@@ -8,6 +8,13 @@ import androidx.compose.animation.scaleOut
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.style.TextDirection
+import com.otium.zoet.ui.theme.ZoetBorder
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -143,43 +150,66 @@ fun HomeScreen(
         val minCardSize = if (isWide) 168.dp else 148.dp
 
         Column(modifier = Modifier.fillMaxSize()) {
-            // Refined AMOLED header with signature sliding kind capsule
+            // Single clean header row: ZOET + Kind capsule + compact Sort trigger (no 4-pill row clipping!)
+            var sortMenuExpanded by remember { mutableStateOf(false) }
+            val currentSortLabel = sortOptions.firstOrNull { it.value == state.selectedSort }?.label ?: "الأحدث"
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 16.dp, vertical = 12.dp),
+                    .padding(horizontal = 16.dp, vertical = 10.dp),
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Text(
-                    text = "ZOET",
-                    style = MaterialTheme.typography.titleLarge.copy(letterSpacing = 1.6.sp),
-                    fontWeight = FontWeight.Bold,
-                    color = MaterialTheme.colorScheme.onBackground
-                )
-
                 ZoetSegmentedCapsule(
                     options = kindOptions,
                     selected = state.kind,
-                    onSelect = {
-                        onSwitchKind(it)
-                    },
+                    onSelect = { onSwitchKind(it) },
                     style = ZoetCapsuleStyle.PRIMARY,
-                    height = 38.dp,
-                    modifier = Modifier.width(196.dp)
+                    height = 36.dp,
+                    modifier = Modifier.width(178.dp)
                 )
-            }
 
-            // Sliding spring sort pill row
-            ZoetSlidingPillRow(
-                options = sortOptions,
-                selected = state.selectedSort,
-                onSelect = onSelectSort,
-                style = ZoetCapsuleStyle.TONAL,
-                contentPadding = PaddingValues(horizontal = 16.dp),
-                pillHeight = 34.dp,
-                modifier = Modifier.padding(bottom = 8.dp)
-            )
+                Box {
+                    Surface(
+                        color = ZoetSurfaceElevated,
+                        shape = RoundedCornerShape(18.dp),
+                        border = BorderStroke(1.dp, ZoetBorder),
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(18.dp))
+                            .clickable { sortMenuExpanded = true }
+                    ) {
+                        Text(
+                            text = "$currentSortLabel ▾",
+                            style = MaterialTheme.typography.labelMedium.copy(textDirection = TextDirection.Rtl),
+                            color = ZoetPrimary,
+                            modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp)
+                        )
+                    }
+                    androidx.compose.material3.DropdownMenu(
+                        expanded = sortMenuExpanded,
+                        onDismissRequest = { sortMenuExpanded = false },
+                        modifier = Modifier.background(ZoetSurfaceElevated)
+                    ) {
+                        sortOptions.forEach { opt ->
+                            val active = opt.value == state.selectedSort
+                            androidx.compose.material3.DropdownMenuItem(
+                                text = {
+                                    Text(
+                                        text = if (active) "✓  ${opt.label}" else opt.label,
+                                        style = MaterialTheme.typography.bodyMedium.copy(textDirection = TextDirection.Rtl),
+                                        color = if (active) Color(0xFFE0B45B) else ZoetPrimary,
+                                        fontWeight = if (active) FontWeight.Bold else FontWeight.Normal
+                                    )
+                                },
+                                onClick = {
+                                    sortMenuExpanded = false
+                                    onSelectSort(opt.value)
+                                }
+                            )
+                        }
+                    }
+                }
+            }
 
             PullToRefreshBox(
                 isRefreshing = state.isLoading && state.items.isNotEmpty(),

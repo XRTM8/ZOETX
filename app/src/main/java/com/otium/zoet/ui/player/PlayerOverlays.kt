@@ -416,7 +416,7 @@ fun PlayerBottomBar(
                 )
             }
             Text(
-                text = if (safeDuration > 0L) "-${ZoetBidi.formatTimestamp(remainingMs)}" else "00:00",
+                text = if (safeDuration > 0L) "-${ZoetBidi.formatTimestamp(remainingMs)}" else "--:--",
                 style = MaterialTheme.typography.labelSmall.copy(fontFeatureSettings = "tnum"),
                 color = Color.White.copy(alpha = 0.65f),
                 maxLines = 1
@@ -853,10 +853,11 @@ fun PlayerSettingsSheet(
                         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                             streams.forEachIndexed { idx, source ->
                                 val label = source.label.ifEmpty { "جودة ${idx + 1}" }
-                                val badge = ZoetBidi.extractQualityBadge(label)
+                                val kindTag = source.kind.uppercase(java.util.Locale.US)
+                                    .takeIf { it == "HLS" || it == "MP4" }
                                 SheetChoicePill(
                                     label = label,
-                                    badge = badge,
+                                    badge = kindTag,
                                     selected = idx == selectedStreamIndex,
                                     onClick = { onSelectStream(idx, source) }
                                 )
@@ -1167,15 +1168,15 @@ private fun SheetChoicePill(
 ) {
     val view = LocalView.current
     val bg by animateColorAsState(
-        targetValue = if (selected) ZoetPrimary else ZoetSurface,
+        targetValue = if (selected) Color(0xFF242424) else ZoetSurface,
         animationSpec = tween(180),
         label = "choice_bg"
     )
-    val fg = if (selected) ZoetOnPrimary else Color.White
+    val fg = Color(0xFFF2F2F0)
     Surface(
         shape = RoundedCornerShape(14.dp),
         color = bg,
-        border = if (selected) null else BorderStroke(1.dp, ZoetBorder),
+        border = BorderStroke(1.dp, if (selected) Color.White.copy(alpha = 0.24f) else ZoetBorder),
         modifier = Modifier
             .fillMaxWidth()
             .height(48.dp)
@@ -1208,8 +1209,8 @@ private fun SheetChoicePill(
                 if (!badge.isNullOrBlank()) {
                     ZoetBadgePill(
                         text = badge,
-                        containerColor = if (selected) Color.Black.copy(alpha = 0.14f) else ZoetSurfaceVariant,
-                        contentColor = if (selected) ZoetOnPrimary else ZoetTextSecondary,
+                        containerColor = if (selected) Color.White.copy(alpha = 0.16f) else ZoetSurfaceVariant,
+                        contentColor = if (selected) Color(0xFFF2F2F0) else ZoetTextSecondary,
                         borderColor = null
                     )
                 }

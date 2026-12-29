@@ -47,6 +47,8 @@ import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Surface
+import androidx.compose.material3.Switch
+import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -256,6 +258,7 @@ fun SettingsSheet(
                 Text(
                     "الإعدادات",
                     style = MaterialTheme.typography.titleMedium.copy(textDirection = TextDirection.Rtl),
+                    color = ZoetPrimary,
                     fontWeight = FontWeight.Bold
                 )
             }
@@ -469,20 +472,15 @@ fun SettingsSheet(
                             Text(
                                 "الجودة المفضلة",
                                 style = MaterialTheme.typography.bodyMedium.copy(textDirection = TextDirection.Rtl),
+                                color = ZoetPrimary,
                                 fontWeight = FontWeight.Medium
                             )
                         }
-                        if (preferredQuality != null) {
-                            TextButton(
-                                onClick = {
-                                    onResetQuality()
-                                    statusMessage = "تمت إعادة تعيين الجودة"
-                                },
-                                contentPadding = PaddingValues(horizontal = 8.dp, vertical = 0.dp)
-                            ) {
-                                Text("تلقائي", style = MaterialTheme.typography.labelSmall, color = ZoetTextSecondary)
-                            }
-                        }
+                        Text(
+                            text = preferredQuality ?: "تلقائي",
+                            style = MaterialTheme.typography.labelSmall.copy(fontFeatureSettings = "tnum"),
+                            color = ZoetTextSecondary
+                        )
                     }
                     ZoetSegmentedCapsule(
                         options = qualityOptions,
@@ -541,10 +539,9 @@ fun SettingsSheet(
                             }
                         }
                         Spacer(modifier = Modifier.width(10.dp))
-                        ZoetSegmentedCapsule(
-                            options = notifOptions,
-                            selected = notifEnabled,
-                            onSelect = { enable ->
+                        Switch(
+                            checked = notifEnabled,
+                            onCheckedChange = { enable ->
                                 if (!enable) {
                                     notifEnabled = false
                                     prefs.edit().putBoolean(NewEpisodeWorker.KEY_ENABLED, false).apply()
@@ -564,11 +561,13 @@ fun SettingsSheet(
                                     statusMessage = "تم تفعيل إشعارات الحلقات"
                                 }
                             },
-                            style = ZoetCapsuleStyle.PRIMARY,
-                            height = 34.dp,
-                            containerColor = ZoetSurfaceVariant,
-                            horizontalPadding = 8.dp,
-                            modifier = Modifier.width(124.dp)
+                            colors = SwitchDefaults.colors(
+                                checkedThumbColor = ZoetOnPrimary,
+                                checkedTrackColor = ZoetPrimary,
+                                uncheckedThumbColor = ZoetTextSecondary,
+                                uncheckedTrackColor = ZoetSurfaceVariant,
+                                uncheckedBorderColor = ZoetBorderStrong
+                            )
                         )
                     }
 
@@ -608,25 +607,38 @@ fun SettingsSheet(
                         )
                     }
                     lastCrash?.let { crash ->
+                        var showDiagnostics by remember { mutableStateOf(false) }
                         HorizontalDivider(color = ZoetBorder)
                         SettingsRow(
                             icon = Icons.Default.BugReport,
-                            title = "نسخ تقرير آخر خطأ",
-                            subtitle = crash.lines().firstOrNull().orEmpty().take(60),
+                            title = "تشخيص المشاكل",
+                            subtitle = if (showDiagnostics) crash.lines().firstOrNull().orEmpty().take(72) else "يتوفر تقرير تقني للمساعدة في الإصلاح",
                             trailing = {
+                                TextButton(onClick = {
+                                    clipboard.setText(AnnotatedString(crash))
+                                    statusMessage = "تم نسخ تقرير الخطأ"
+                                }) {
+                                    Text("نسخ", color = androidx.compose.ui.graphics.Color(0xFFE0B45B))
+                                }
+                            },
+                            onClick = { showDiagnostics = !showDiagnostics }
+                        )
+                        if (showDiagnostics) {
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(horizontal = 14.dp, vertical = 2.dp),
+                                horizontalArrangement = Arrangement.End
+                            ) {
                                 TextButton(onClick = {
                                     CrashLog.clear(context)
                                     lastCrash = null
                                     statusMessage = "تم مسح التقرير"
                                 }) {
-                                    Text("مسح", color = ZoetTextSecondary)
+                                    Text("مسح التقرير", color = ZoetError)
                                 }
-                            },
-                            onClick = {
-                                clipboard.setText(AnnotatedString(crash))
-                                statusMessage = "تم نسخ تقرير الخطأ"
                             }
-                        )
+                        }
                     }
                 }
             }

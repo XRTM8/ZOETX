@@ -1,32 +1,34 @@
 package com.otium.zoet.ui.theme
 
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Shapes
 import androidx.compose.material3.Typography
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
-// True AMOLED monochrome cinema palette — zero neon slop.
-val ZoetBackground = Color(0xFF000000)
-val ZoetSurface = Color(0xFF0B0B0D)
-val ZoetSurfaceElevated = Color(0xFF131316)
-val ZoetSurfaceVariant = Color(0xFF1A1A1F)
-val ZoetSurfaceHighlight = Color(0xFF25252C)
-val ZoetBorder = Color(0xFF232329)
-val ZoetBorderStrong = Color(0xFF34343D)
-val ZoetPrimary = Color(0xFFFFFFFF)
-val ZoetOnPrimary = Color(0xFF000000)
-val ZoetTextPrimary = Color(0xFFF5F5F7)
-val ZoetTextSecondary = Color(0xFF9898A1)
-val ZoetTextTertiary = Color(0xFF63636C)
-val ZoetError = Color(0xFFFF453A)
-val ZoetRatingStar = Color(0xFFE8B94A)
+// Neutral Obsidian cinema palette — zero blue/purple cast on LCD or OLED.
+val ZoetBackground = Color(0xFF050505)
+val ZoetSurface = Color(0xFF0B0B0B)
+val ZoetSurfaceElevated = Color(0xFF131313)
+val ZoetSurfaceVariant = Color(0xFF1B1B1B)
+val ZoetSurfaceHighlight = Color(0xFF242424)
+val ZoetBorder = Color(0xFF242424)
+val ZoetBorderStrong = Color(0xFF333333)
+val ZoetPrimary = Color(0xFFF2F2F0)
+val ZoetOnPrimary = Color(0xFF0A0A0A)
+val ZoetTextPrimary = Color(0xFFF2F2F0)
+val ZoetTextSecondary = Color(0xFF9A9A9A)
+val ZoetTextTertiary = Color(0xFF6E6E6E)
+val ZoetError = Color(0xFFF05B52)
+val ZoetRatingStar = Color(0xFFE0B45B)
 
 private val ZoetColorScheme = darkColorScheme(
     primary = ZoetPrimary,
@@ -110,7 +112,10 @@ fun ZoetTheme(content: @Composable () -> Unit) {
     MaterialTheme(
         colorScheme = ZoetColorScheme,
         typography = ZoetTypography,
-        shapes = ZoetShapes,
-        content = content
-    )
+        shapes = ZoetShapes
+    ) {
+        CompositionLocalProvider(LocalContentColor provides ZoetTextPrimary) {
+            content()
+        }
+    }
 }
