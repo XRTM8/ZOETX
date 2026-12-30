@@ -299,6 +299,7 @@ fun ZoetAppShell(
                         favourites = favourites,
                         recentSearches = recentSearches,
                         focusRequestTrigger = searchFocusTrigger,
+                        onClearRecentSearches = { viewModel.clearRecentSearches() },
                         onQueryChange = { viewModel.updateSearchQuery(it) },
                         onSearch = { viewModel.performSearch(it) },
                         onLoadMore = { viewModel.loadMoreSearch() },

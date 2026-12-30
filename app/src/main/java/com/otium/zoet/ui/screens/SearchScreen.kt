@@ -42,6 +42,21 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.AutoAwesome
+import androidx.compose.material.icons.outlined.Bolt
+import androidx.compose.material.icons.outlined.Explore
+import androidx.compose.material.icons.outlined.FavoriteBorder
+import androidx.compose.material.icons.outlined.Gavel
+import androidx.compose.material.icons.outlined.MenuBook
+import androidx.compose.material.icons.outlined.Movie
+import androidx.compose.material.icons.outlined.NightsStay
+import androidx.compose.material.icons.outlined.Palette
+import androidx.compose.material.icons.outlined.RocketLaunch
+import androidx.compose.material.icons.outlined.SentimentSatisfied
+import androidx.compose.material.icons.outlined.SportsSoccer
+import androidx.compose.material.icons.outlined.TheaterComedy
+import androidx.compose.material.icons.outlined.Visibility
+import androidx.compose.material.icons.outlined.Whatshot
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Clear
 import androidx.compose.material.icons.filled.CloudOff
@@ -105,6 +120,7 @@ fun SearchScreen(
     favourites: List<CatalogueItem> = emptyList(),
     recentSearches: List<String> = emptyList(),
     focusRequestTrigger: Int = 0,
+    onClearRecentSearches: (() -> Unit)? = null,
     onQueryChange: (String) -> Unit,
     onSearch: (String?) -> Unit,
     onLoadMore: () -> Unit = {},
@@ -312,6 +328,30 @@ fun SearchScreen(
                                 onSearch(q)
                             }
                         )
+                    }
+                    if (onClearRecentSearches != null) {
+                        item(key = "clear_recents") {
+                            Surface(
+                                color = Color.Transparent,
+                                shape = CircleShape,
+                                border = BorderStroke(1.dp, Color(0xFF282828)),
+                                modifier = Modifier
+                                    .height(36.dp)
+                                    .clip(CircleShape)
+                                    .clickable { onClearRecentSearches() }
+                            ) {
+                                Box(
+                                    contentAlignment = Alignment.Center,
+                                    modifier = Modifier.padding(horizontal = 12.dp)
+                                ) {
+                                    Text(
+                                        text = "مسح",
+                                        style = MaterialTheme.typography.labelSmall.copy(textDirection = TextDirection.Rtl),
+                                        color = Color(0xFFA8BFB8)
+                                    )
+                                }
+                            }
+                        }
                     }
                 }
             }
@@ -649,6 +689,15 @@ private fun MinimalPatternCategoryCard(
                     )
                 )
         ) {
+            Icon(
+                imageVector = categoryIconForName(category.name),
+                contentDescription = null,
+                tint = Color(0xFFA8BFB8).copy(alpha = 0.24f),
+                modifier = Modifier
+                    .align(Alignment.CenterStart)
+                    .padding(start = 14.dp)
+                    .size(22.dp)
+            )
             Text(
                 text = category.name,
                 style = MaterialTheme.typography.titleMedium.copy(
@@ -659,9 +708,30 @@ private fun MinimalPatternCategoryCard(
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
                 modifier = Modifier
-                    .align(Alignment.Center)
-                    .padding(horizontal = 14.dp)
+                    .align(Alignment.CenterEnd)
+                    .padding(horizontal = 16.dp)
             )
         }
+    }
+}
+
+private fun categoryIconForName(name: String): androidx.compose.ui.graphics.vector.ImageVector {
+    val n = name.trim()
+    return when {
+        n.contains("اكشن") || n.contains("أكشن") -> androidx.compose.material.icons.Icons.Outlined.Bolt
+        n.contains("اثارة") || n.contains("إثارة") -> androidx.compose.material.icons.Icons.Outlined.Whatshot
+        n.contains("جريمة") -> androidx.compose.material.icons.Icons.Outlined.Gavel
+        n.contains("دراما") -> androidx.compose.material.icons.Icons.Outlined.TheaterComedy
+        n.contains("رعب") -> androidx.compose.material.icons.Icons.Outlined.NightsStay
+        n.contains("رومانسي") -> androidx.compose.material.icons.Icons.Outlined.FavoriteBorder
+        n.contains("خيال علمي") -> androidx.compose.material.icons.Icons.Outlined.RocketLaunch
+        n.contains("خيالي") -> androidx.compose.material.icons.Icons.Outlined.AutoAwesome
+        n.contains("كوميدي") -> androidx.compose.material.icons.Icons.Outlined.SentimentSatisfied
+        n.contains("مغامرة") -> androidx.compose.material.icons.Icons.Outlined.Explore
+        n.contains("غموض") -> androidx.compose.material.icons.Icons.Outlined.Visibility
+        n.contains("وثائقي") -> androidx.compose.material.icons.Icons.Outlined.MenuBook
+        n.contains("رسوم") -> androidx.compose.material.icons.Icons.Outlined.Palette
+        n.contains("رياضي") -> androidx.compose.material.icons.Icons.Outlined.SportsSoccer
+        else -> androidx.compose.material.icons.Icons.Outlined.Movie
     }
 }
