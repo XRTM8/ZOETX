@@ -114,8 +114,8 @@ fun HomeScreen(
     }
     val sortOptions = remember {
         listOf(
-            CapsuleOption("desc", "الأحدث إضافة"),
-            CapsuleOption("r_desc", "الأحدث إصداراً"),
+            CapsuleOption("desc", "الأحدث"),
+            CapsuleOption("r_desc", "الإصدار"),
             CapsuleOption("views_desc", "الأكثر مشاهدة"),
             CapsuleOption("stars_desc", "الأعلى تقييماً")
         )

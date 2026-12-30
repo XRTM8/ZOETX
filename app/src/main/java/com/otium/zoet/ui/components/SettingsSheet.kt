@@ -316,6 +316,47 @@ fun SettingsSheet(
                                     modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
                                 )
                             }
+                        } else if (availableUpdate == null) {
+                            Surface(
+                                color = ZoetSurfaceVariant,
+                                shape = CircleShape,
+                                border = BorderStroke(1.dp, ZoetBorderStrong),
+                                modifier = Modifier
+                                    .clip(CircleShape)
+                                    .clickable(enabled = !isChecking) {
+                                        isChecking = true
+                                        statusMessage = null
+                                        scope.launch {
+                                            val result = UpdateChecker.checkForUpdateResult()
+                                            isChecking = false
+                                            result
+                                                .onSuccess { info ->
+                                                    onUpdateFound(info)
+                                                    if (info == null) statusMessage = "أنت تستخدم أحدث إصدار"
+                                                }
+                                                .onFailure { err ->
+                                                    statusMessage = "تعذر الفحص: ${err.message ?: "تحقق من الإنترنت"}"
+                                                }
+                                        }
+                                    }
+                            ) {
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 7.dp)
+                                ) {
+                                    if (isChecking) {
+                                        CircularProgressIndicator(
+                                            modifier = Modifier.size(14.dp),
+                                            strokeWidth = 2.dp,
+                                            color = ZoetPrimary
+                                        )
+                                        Spacer(modifier = Modifier.width(6.dp))
+                                        Text("فحص...", style = MaterialTheme.typography.labelMedium, color = ZoetPrimary)
+                                    } else {
+                                        Text("فحص", style = MaterialTheme.typography.labelMedium, color = ZoetPrimary)
+                                    }
+                                }
+                            }
                         }
                     }
 
@@ -401,46 +442,6 @@ fun SettingsSheet(
                                 )
                             }
                         }
-                    } else {
-                        Button(
-                            onClick = {
-                                isChecking = true
-                                statusMessage = null
-                                scope.launch {
-                                    val result = UpdateChecker.checkForUpdateResult()
-                                    isChecking = false
-                                    result
-                                        .onSuccess { info ->
-                                            onUpdateFound(info)
-                                            if (info == null) statusMessage = "أنت تستخدم أحدث إصدار"
-                                        }
-                                        .onFailure { err ->
-                                            statusMessage = "تعذر الفحص: ${err.message ?: "تحقق من الإنترنت"}"
-                                        }
-                                }
-                            },
-                            enabled = !isChecking,
-                            shape = CircleShape,
-                            colors = ButtonDefaults.buttonColors(
-                                containerColor = ZoetPrimary,
-                                contentColor = ZoetOnPrimary
-                            ),
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .height(44.dp)
-                        ) {
-                            if (isChecking) {
-                                CircularProgressIndicator(
-                                    modifier = Modifier.size(16.dp),
-                                    strokeWidth = 2.dp,
-                                    color = ZoetOnPrimary
-                                )
-                                Spacer(modifier = Modifier.width(8.dp))
-                                Text("جاري الفحص...", style = MaterialTheme.typography.labelLarge)
-                            } else {
-                                Text("التحقق من التحديثات", style = MaterialTheme.typography.labelLarge)
-                            }
-                        }
                     }
                 }
             }
@@ -476,11 +477,6 @@ fun SettingsSheet(
                                 fontWeight = FontWeight.Medium
                             )
                         }
-                        Text(
-                            text = preferredQuality ?: "تلقائي",
-                            style = MaterialTheme.typography.labelSmall.copy(fontFeatureSettings = "tnum"),
-                            color = ZoetTextSecondary
-                        )
                     }
                     ZoetSegmentedCapsule(
                         options = qualityOptions,
