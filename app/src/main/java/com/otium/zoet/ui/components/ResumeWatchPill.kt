@@ -139,10 +139,10 @@ fun ResumeWatchPill(
                         .fillMaxSize()
                         .background(
                             Brush.horizontalGradient(
-                                0.0f to Color.Black.copy(alpha = 0.18f),
-                                0.34f to Color(0xFF0C0C0C).copy(alpha = 0.78f),
-                                0.58f to Color(0xFF0E0E0E),
-                                1.0f to Color(0xFF0E0E0E)
+                                0.0f to Color.Black.copy(alpha = 0.22f),
+                                0.34f to Color(0xFF0C0C0C).copy(alpha = 0.86f),
+                                0.56f to Color(0xFF101010),
+                                1.0f to Color(0xFF101010)
                             )
                         )
                 )
@@ -185,8 +185,8 @@ fun ResumeWatchPill(
                             textDirection = TextDirection.Rtl,
                             fontFeatureSettings = "tnum"
                         ),
-                        color = ZoetRatingStar.copy(alpha = 0.90f),
-                        fontWeight = FontWeight.Medium,
+                        color = Color(0xFFA8BFB8),
+                        fontWeight = FontWeight.SemiBold,
                         maxLines = 1
                     )
                     Spacer(modifier = Modifier.height(2.dp))
@@ -196,7 +196,7 @@ fun ResumeWatchPill(
                             textDirection = if (isArabicTitle) TextDirection.Rtl else TextDirection.Ltr
                         ),
                         fontWeight = FontWeight.Bold,
-                        color = Color(0xFFF2F2F0),
+                        color = Color.White,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
                     )
@@ -208,7 +208,8 @@ fun ResumeWatchPill(
                                 fontFeatureSettings = "tnum",
                                 textDirection = TextDirection.Rtl
                             ),
-                            color = Color(0xFF9A9A9A),
+                            color = Color(0xFFD6D6D2),
+                            fontWeight = FontWeight.Medium,
                             maxLines = 1
                         )
                     }
@@ -220,14 +221,14 @@ fun ResumeWatchPill(
                     modifier = Modifier
                         .align(Alignment.BottomStart)
                         .fillMaxWidth()
-                        .height(2.5.dp)
-                        .background(Color.White.copy(alpha = 0.10f))
+                        .height(3.dp)
+                        .background(Color.White.copy(alpha = 0.12f))
                 ) {
                     Box(
                         modifier = Modifier
                             .align(Alignment.CenterStart)
                             .fillMaxWidth(animatedProgress)
-                            .height(2.5.dp)
+                            .height(3.dp)
                             .background(ZoetRatingStar)
                     )
                 }
