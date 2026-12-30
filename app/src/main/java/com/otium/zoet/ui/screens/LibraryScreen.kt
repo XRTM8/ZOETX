@@ -224,7 +224,7 @@ fun LibraryScreen(
         val minCardSize = if (isWide) 168.dp else 148.dp
 
         Column(modifier = Modifier.fillMaxSize()) {
-            // Top bar with signature sliding 3-tab capsule + Settings button
+            // Top bar with Settings button on the left + signature sliding 3-tab capsule
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -232,18 +232,6 @@ fun LibraryScreen(
                 horizontalArrangement = Arrangement.spacedBy(12.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                ZoetSegmentedCapsule(
-                    options = tabOptions,
-                    selected = selectedTab,
-                    onSelect = { selectedTab = it },
-                    style = ZoetCapsuleStyle.PRIMARY,
-                    height = 40.dp,
-                    horizontalPadding = 6.dp,
-                    modifier = Modifier
-                        .weight(1f)
-                        .widthIn(max = 360.dp)
-                )
-
                 Surface(
                     color = ZoetSurface,
                     shape = CircleShape,
@@ -275,6 +263,18 @@ fun LibraryScreen(
                         }
                     }
                 }
+
+                ZoetSegmentedCapsule(
+                    options = tabOptions,
+                    selected = selectedTab,
+                    onSelect = { selectedTab = it },
+                    style = ZoetCapsuleStyle.PRIMARY,
+                    height = 40.dp,
+                    horizontalPadding = 6.dp,
+                    modifier = Modifier
+                        .weight(1f)
+                        .widthIn(max = 360.dp)
+                )
             }
 
             AnimatedContent(

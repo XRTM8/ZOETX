@@ -283,7 +283,10 @@ fun DetailScreen(
                     val isArabicTitle = remember(displayTitle) { ZoetBidi.containsArabic(displayTitle) }
                     val realBadges = remember(item.edition, detail?.streams) {
                         buildList {
-                            if (item.edition.isNotBlank()) add(item.edition.trim())
+                            when (item.edition.trim().lowercase()) {
+                                "dubbed", "دبلجة", "مدبلج" -> add("مدبلج")
+                                "subbed", "مترجم" -> add("مترجم")
+                            }
                             val topStream = detail?.streams?.firstOrNull()?.label.orEmpty()
                             ZoetBidi.extractQualityBadge(topStream)?.let { if (it !in this) add(it) }
                         }.distinct().take(3)
@@ -441,7 +444,8 @@ fun DetailScreen(
                                         val btnLabel = if (lastWatchedEpisode > 0) "متابعة ح $lastWatchedEpisode" else "بدء المشاهدة"
                                         Row(
                                             horizontalArrangement = Arrangement.spacedBy(8.dp),
-                                            verticalAlignment = Alignment.CenterVertically
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            modifier = Modifier.fillMaxWidth()
                                         ) {
                                             Button(
                                                 onClick = { onPlayEpisode(item, resumeEp) },
@@ -450,12 +454,20 @@ fun DetailScreen(
                                                     containerColor = ZoetPrimary,
                                                     contentColor = ZoetOnPrimary
                                                 ),
-                                                contentPadding = PaddingValues(horizontal = 20.dp, vertical = 10.dp),
-                                                modifier = Modifier.height(44.dp)
+                                                contentPadding = PaddingValues(horizontal = 14.dp, vertical = 10.dp),
+                                                modifier = Modifier
+                                                    .height(44.dp)
+                                                    .weight(1f, fill = false)
                                             ) {
-                                                Icon(Icons.Default.PlayArrow, contentDescription = null, modifier = Modifier.size(20.dp))
-                                                Spacer(modifier = Modifier.width(6.dp))
-                                                Text(btnLabel, style = MaterialTheme.typography.labelLarge)
+                                                Icon(Icons.Default.PlayArrow, contentDescription = null, modifier = Modifier.size(19.dp))
+                                                Spacer(modifier = Modifier.width(5.dp))
+                                                Text(
+                                                    text = btnLabel,
+                                                    style = MaterialTheme.typography.labelLarge,
+                                                    maxLines = 1,
+                                                    softWrap = false,
+                                                    overflow = TextOverflow.Ellipsis
+                                                )
                                             }
                                             state.counterpart?.let { cp ->
                                                 val cpIsDubbed = cp.edition.equals("dubbed", ignoreCase = true) ||
@@ -478,7 +490,8 @@ fun DetailScreen(
                                                             text = if (cpIsDubbed) "مدبلج" else "مترجم",
                                                             style = MaterialTheme.typography.labelLarge.copy(textDirection = TextDirection.Rtl),
                                                             color = Color(0xFFA8BFB8),
-                                                            maxLines = 1
+                                                            maxLines = 1,
+                                                            softWrap = false
                                                         )
                                                     }
                                                 }
