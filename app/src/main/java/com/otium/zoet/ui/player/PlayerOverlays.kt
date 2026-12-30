@@ -4,6 +4,7 @@ import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
@@ -301,6 +302,7 @@ private fun PlayerTransportButton(
  * - Full-width slim seekbar with buffered rail & only 2 clean tabular timestamps (elapsed / -remaining)
  * - ONE balanced control line with max 4 calm icon+label actions (Episodes, Subtitles, Settings, PiP)
  */
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun PlayerBottomBar(
     positionMs: Long,
@@ -410,6 +412,39 @@ fun PlayerBottomBar(
                         activeTrackColor = Color(0xFF5FA69B),
                         inactiveTrackColor = Color.Transparent
                     ),
+                    thumb = {
+                        val thumbSize by animateDpAsState(
+                            targetValue = if (isScrubbing) 16.dp else 12.dp,
+                            animationSpec = tween(120),
+                            label = "player_thumb_size"
+                        )
+                        Box(
+                            modifier = Modifier
+                                .size(thumbSize)
+                                .clip(CircleShape)
+                                .background(Color(0xFF5FA69B))
+                        )
+                    },
+                    track = { sliderState ->
+                        val frac = ((sliderState.value - sliderState.valueRange.start) /
+                            (sliderState.valueRange.endInclusive - sliderState.valueRange.start))
+                            .coerceIn(0f, 1f)
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(3.5.dp)
+                                .clip(CircleShape)
+                                .background(Color.Transparent)
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxWidth(frac)
+                                    .height(3.5.dp)
+                                    .clip(CircleShape)
+                                    .background(Color(0xFF5FA69B))
+                            )
+                        }
+                    },
                     modifier = Modifier
                         .fillMaxWidth()
                         .height(26.dp)
