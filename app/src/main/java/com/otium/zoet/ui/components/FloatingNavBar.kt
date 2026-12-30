@@ -73,9 +73,9 @@ private data class NavTabSpec(
 )
 
 private val navTabs = listOf(
-    NavTabSpec(ZoetTab.HOME, "الرئيسية", Icons.Filled.Home, Icons.Outlined.Home),
+    NavTabSpec(ZoetTab.LIBRARY, "مكتبتي", Icons.Filled.Bookmarks, Icons.Outlined.Bookmarks),
     NavTabSpec(ZoetTab.SEARCH, "البحث", Icons.Filled.Search, Icons.Outlined.Search),
-    NavTabSpec(ZoetTab.LIBRARY, "مكتبتي", Icons.Filled.Bookmarks, Icons.Outlined.Bookmarks)
+    NavTabSpec(ZoetTab.HOME, "الرئيسية", Icons.Filled.Home, Icons.Outlined.Home)
 )
 
 @OptIn(ExperimentalFoundationApi::class)
@@ -205,16 +205,7 @@ fun BoxScope.FloatingNavBar(
                             horizontalArrangement = Arrangement.Center,
                             verticalAlignment = Alignment.CenterVertically
                         ) {
-                            BadgedBox(
-                                badge = {
-                                    if (spec.tab == ZoetTab.LIBRARY && hasUpdateBadge) {
-                                        Badge(
-                                            containerColor = if (selected) ZoetError else ZoetPrimary,
-                                            modifier = Modifier.size(7.dp)
-                                        )
-                                    }
-                                }
-                            ) {
+                            Box(modifier = Modifier.size(24.dp), contentAlignment = Alignment.Center) {
                                 Crossfade(
                                     targetState = selected,
                                     animationSpec = tween(160),
@@ -225,6 +216,18 @@ fun BoxScope.FloatingNavBar(
                                         contentDescription = spec.label,
                                         tint = tint,
                                         modifier = Modifier.size(20.dp)
+                                    )
+                                }
+                                if (spec.tab == ZoetTab.LIBRARY && hasUpdateBadge) {
+                                    Box(
+                                        modifier = Modifier
+                                            .align(Alignment.TopEnd)
+                                            .size(8.dp)
+                                            .clip(CircleShape)
+                                            .background(if (selected) ZoetPrimary else ZoetSurfaceElevated)
+                                            .padding(1.5.dp)
+                                            .clip(CircleShape)
+                                            .background(androidx.compose.ui.graphics.Color(0xFF5FA69B))
                                     )
                                 }
                             }

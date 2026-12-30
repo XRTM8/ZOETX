@@ -406,8 +406,8 @@ fun PlayerBottomBar(
                     },
                     enabled = safeDuration > 0L,
                     colors = SliderDefaults.colors(
-                        thumbColor = Color.White,
-                        activeTrackColor = Color.White,
+                        thumbColor = Color(0xFF5FA69B),
+                        activeTrackColor = Color(0xFF5FA69B),
                         inactiveTrackColor = Color.Transparent
                     ),
                     modifier = Modifier

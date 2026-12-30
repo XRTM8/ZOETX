@@ -218,11 +218,15 @@ fun PosterCard(
             Text(
                 text = metaLine,
                 style = MaterialTheme.typography.labelSmall.copy(
-                    fontFeatureSettings = "tnum"
+                    fontFeatureSettings = "tnum",
+                    textDirection = if (isArabicTitle) TextDirection.Rtl else TextDirection.Ltr
                 ),
+                textAlign = if (isArabicTitle) TextAlign.Right else TextAlign.Left,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 maxLines = 1,
-                modifier = Modifier.padding(top = 2.dp, start = 2.dp, end = 2.dp)
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(top = 2.dp, start = 2.dp, end = 2.dp)
             )
         }
     }

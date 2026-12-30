@@ -617,8 +617,13 @@ fun PlayerScreen(
             exit = fadeOut() + slideOutVertically { -it / 2 },
             modifier = Modifier.align(Alignment.TopCenter)
         ) {
+            val cleanTitle = remember(title, currentEpisodeNumber) {
+                if (currentEpisodeNumber > 0 && title.contains(" - ")) {
+                    title.substringBefore(" - ").trim()
+                } else title
+            }
             PlayerTopBar(
-                title = title,
+                title = cleanTitle,
                 subtitle = episodeSubtitle,
                 onBack = onBack,
                 onLock = {

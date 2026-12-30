@@ -253,22 +253,25 @@ fun LibraryScreen(
                         onClick = { showSettings = true },
                         modifier = Modifier.size(44.dp)
                     ) {
-                        BadgedBox(
-                            badge = {
-                                if (availableUpdate != null) {
-                                    Badge(
-                                        containerColor = ZoetError,
-                                        modifier = Modifier.size(7.dp)
-                                    )
-                                }
-                            }
-                        ) {
+                        Box(modifier = Modifier.size(26.dp), contentAlignment = Alignment.Center) {
                             Icon(
                                 imageVector = Icons.Default.Settings,
                                 contentDescription = "الإعدادات",
                                 tint = MaterialTheme.colorScheme.onBackground,
                                 modifier = Modifier.size(20.dp)
                             )
+                            if (availableUpdate != null) {
+                                Box(
+                                    modifier = Modifier
+                                        .align(Alignment.TopEnd)
+                                        .size(9.dp)
+                                        .clip(CircleShape)
+                                        .background(Color(0xFF0E0E0E))
+                                        .padding(1.5.dp)
+                                        .clip(CircleShape)
+                                        .background(Color(0xFF5FA69B))
+                                )
+                            }
                         }
                     }
                 }

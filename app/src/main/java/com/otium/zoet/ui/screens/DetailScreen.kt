@@ -486,7 +486,7 @@ fun DetailScreen(
                                         Text(
                                             text = if (expanded) "عرض أقل" else "المزيد",
                                             style = MaterialTheme.typography.labelSmall.copy(textDirection = TextDirection.Rtl),
-                                            color = androidx.compose.ui.graphics.Color(0xFFE0B45B),
+                                            color = androidx.compose.ui.graphics.Color(0xFF5FA69B),
                                             modifier = Modifier
                                                 .align(Alignment.End)
                                                 .clickable { expanded = !expanded }

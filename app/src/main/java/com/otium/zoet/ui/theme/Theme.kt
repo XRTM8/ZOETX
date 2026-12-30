@@ -28,7 +28,8 @@ val ZoetTextPrimary = Color(0xFFF2F2F0)
 val ZoetTextSecondary = Color(0xFF9A9A9A)
 val ZoetTextTertiary = Color(0xFF6E6E6E)
 val ZoetError = Color(0xFFF05B52)
-val ZoetRatingStar = Color(0xFFE0B45B)
+val ZoetRatingStar = Color(0xFF5FA69B)
+val ZoetAccentMist = Color(0xFFA8BFB8)
 
 private val ZoetColorScheme = darkColorScheme(
     primary = ZoetPrimary,

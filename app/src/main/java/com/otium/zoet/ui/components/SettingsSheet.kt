@@ -360,6 +360,14 @@ fun SettingsSheet(
                         }
                     }
 
+                    if (availableUpdate == null && statusMessage == "أنت تستخدم أحدث إصدار") {
+                        Text(
+                            text = "أنت تستخدم أحدث إصدار",
+                            style = MaterialTheme.typography.labelSmall.copy(textDirection = TextDirection.Rtl),
+                            color = androidx.compose.ui.graphics.Color(0xFF5FA69B)
+                        )
+                    }
+
                     if (availableUpdate != null) {
                         if (availableUpdate.releaseNotes.isNotEmpty()) {
                             Text(
@@ -614,7 +622,7 @@ fun SettingsSheet(
                                     clipboard.setText(AnnotatedString(crash))
                                     statusMessage = "تم نسخ تقرير الخطأ"
                                 }) {
-                                    Text("نسخ", color = androidx.compose.ui.graphics.Color(0xFFE0B45B))
+                                    Text("نسخ", color = androidx.compose.ui.graphics.Color(0xFF5FA69B))
                                 }
                             },
                             onClick = { showDiagnostics = !showDiagnostics }
@@ -640,7 +648,7 @@ fun SettingsSheet(
             }
 
             AnimatedVisibility(
-                visible = statusMessage != null,
+                visible = statusMessage != null && statusMessage != "أنت تستخدم أحدث إصدار",
                 enter = fadeIn(),
                 exit = fadeOut()
             ) {

@@ -197,7 +197,7 @@ fun HomeScreen(
                                     Text(
                                         text = if (active) "✓  ${opt.label}" else opt.label,
                                         style = MaterialTheme.typography.bodyMedium.copy(textDirection = TextDirection.Rtl),
-                                        color = if (active) Color(0xFFE0B45B) else ZoetPrimary,
+                                        color = if (active) Color(0xFF5FA69B) else ZoetPrimary,
                                         fontWeight = if (active) FontWeight.Bold else FontWeight.Normal
                                     )
                                 },
