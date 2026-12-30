@@ -227,7 +227,7 @@ fun BoxScope.FloatingNavBar(
                                             .background(if (selected) ZoetPrimary else ZoetSurfaceElevated)
                                             .padding(1.5.dp)
                                             .clip(CircleShape)
-                                            .background(androidx.compose.ui.graphics.Color(0xFF5FA69B))
+                                            .background(androidx.compose.ui.graphics.Color(0xFFF2F2F0))
                                     )
                                 }
                             }

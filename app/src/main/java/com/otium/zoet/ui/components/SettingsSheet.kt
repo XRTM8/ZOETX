@@ -364,7 +364,7 @@ fun SettingsSheet(
                         Text(
                             text = "أنت تستخدم أحدث إصدار",
                             style = MaterialTheme.typography.labelSmall.copy(textDirection = TextDirection.Rtl),
-                            color = androidx.compose.ui.graphics.Color(0xFF5FA69B)
+                            color = androidx.compose.ui.graphics.Color(0xFFF2F2F0)
                         )
                     }
 
@@ -622,7 +622,7 @@ fun SettingsSheet(
                                     clipboard.setText(AnnotatedString(crash))
                                     statusMessage = "تم نسخ تقرير الخطأ"
                                 }) {
-                                    Text("نسخ", color = androidx.compose.ui.graphics.Color(0xFF5FA69B))
+                                    Text("نسخ", color = androidx.compose.ui.graphics.Color(0xFFF2F2F0))
                                 }
                             },
                             onClick = { showDiagnostics = !showDiagnostics }

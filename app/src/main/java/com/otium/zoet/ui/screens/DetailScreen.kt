@@ -476,7 +476,7 @@ fun DetailScreen(
                                                 Surface(
                                                     color = Color(0xFF141414),
                                                     shape = CircleShape,
-                                                    border = BorderStroke(1.dp, Color(0xFF5FA69B).copy(alpha = 0.55f)),
+                                                    border = BorderStroke(1.dp, Color(0xFFF2F2F0).copy(alpha = 0.36f)),
                                                     modifier = Modifier
                                                         .height(44.dp)
                                                         .clip(CircleShape)
@@ -489,7 +489,7 @@ fun DetailScreen(
                                                         Text(
                                                             text = if (cpIsDubbed) "مدبلج" else "مترجم",
                                                             style = MaterialTheme.typography.labelLarge.copy(textDirection = TextDirection.Rtl),
-                                                            color = Color(0xFFA8BFB8),
+                                                            color = Color(0xFFC4C4C0),
                                                             maxLines = 1,
                                                             softWrap = false
                                                         )
@@ -530,7 +530,7 @@ fun DetailScreen(
                                         Text(
                                             text = if (expanded) "عرض أقل" else "المزيد",
                                             style = MaterialTheme.typography.labelSmall.copy(textDirection = TextDirection.Rtl),
-                                            color = androidx.compose.ui.graphics.Color(0xFF5FA69B),
+                                            color = androidx.compose.ui.graphics.Color(0xFFF2F2F0),
                                             modifier = Modifier
                                                 .align(Alignment.End)
                                                 .clickable { expanded = !expanded }

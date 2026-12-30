@@ -408,8 +408,8 @@ fun PlayerBottomBar(
                     },
                     enabled = safeDuration > 0L,
                     colors = SliderDefaults.colors(
-                        thumbColor = Color(0xFF5FA69B),
-                        activeTrackColor = Color(0xFF5FA69B),
+                        thumbColor = Color(0xFFF2F2F0),
+                        activeTrackColor = Color(0xFFF2F2F0),
                         inactiveTrackColor = Color.Transparent
                     ),
                     thumb = {
@@ -422,7 +422,7 @@ fun PlayerBottomBar(
                             modifier = Modifier
                                 .size(thumbSize)
                                 .clip(CircleShape)
-                                .background(Color(0xFF5FA69B))
+                                .background(Color(0xFFF2F2F0))
                         )
                     },
                     track = { sliderState ->
@@ -441,7 +441,7 @@ fun PlayerBottomBar(
                                     .fillMaxWidth(frac)
                                     .height(3.5.dp)
                                     .clip(CircleShape)
-                                    .background(Color(0xFF5FA69B))
+                                    .background(Color(0xFFF2F2F0))
                             )
                         }
                     },

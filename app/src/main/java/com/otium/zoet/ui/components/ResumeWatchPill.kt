@@ -185,7 +185,7 @@ fun ResumeWatchPill(
                             textDirection = TextDirection.Rtl,
                             fontFeatureSettings = "tnum"
                         ),
-                        color = Color(0xFFA8BFB8),
+                        color = Color(0xFFC4C4C0),
                         fontWeight = FontWeight.SemiBold,
                         maxLines = 1
                     )

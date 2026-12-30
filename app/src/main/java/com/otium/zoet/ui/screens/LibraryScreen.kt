@@ -257,7 +257,7 @@ fun LibraryScreen(
                                         .background(Color(0xFF0E0E0E))
                                         .padding(1.5.dp)
                                         .clip(CircleShape)
-                                        .background(Color(0xFF5FA69B))
+                                        .background(Color(0xFFF2F2F0))
                                 )
                             }
                         }

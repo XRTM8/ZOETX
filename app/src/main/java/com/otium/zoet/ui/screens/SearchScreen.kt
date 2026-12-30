@@ -347,7 +347,7 @@ fun SearchScreen(
                                     Text(
                                         text = "مسح",
                                         style = MaterialTheme.typography.labelSmall.copy(textDirection = TextDirection.Rtl),
-                                        color = Color(0xFFA8BFB8)
+                                        color = Color(0xFFC4C4C0)
                                     )
                                 }
                             }
@@ -692,7 +692,7 @@ private fun MinimalPatternCategoryCard(
             Icon(
                 imageVector = categoryIconForName(category.name),
                 contentDescription = null,
-                tint = Color(0xFFA8BFB8).copy(alpha = 0.24f),
+                tint = Color(0xFFC4C4C0).copy(alpha = 0.24f),
                 modifier = Modifier
                     .align(Alignment.CenterStart)
                     .padding(start = 14.dp)
