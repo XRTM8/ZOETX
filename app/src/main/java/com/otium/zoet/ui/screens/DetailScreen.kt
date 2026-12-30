@@ -439,19 +439,50 @@ fun DetailScreen(
                                     } else {
                                         val resumeEp = episodes.firstOrNull { it.number == lastWatchedEpisode } ?: episodes.first()
                                         val btnLabel = if (lastWatchedEpisode > 0) "متابعة ح $lastWatchedEpisode" else "بدء المشاهدة"
-                                        Button(
-                                            onClick = { onPlayEpisode(item, resumeEp) },
-                                            shape = CircleShape,
-                                            colors = ButtonDefaults.buttonColors(
-                                                containerColor = ZoetPrimary,
-                                                contentColor = ZoetOnPrimary
-                                            ),
-                                            contentPadding = PaddingValues(horizontal = 20.dp, vertical = 10.dp),
-                                            modifier = Modifier.height(44.dp)
+                                        Row(
+                                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                            verticalAlignment = Alignment.CenterVertically
                                         ) {
-                                            Icon(Icons.Default.PlayArrow, contentDescription = null, modifier = Modifier.size(20.dp))
-                                            Spacer(modifier = Modifier.width(6.dp))
-                                            Text(btnLabel, style = MaterialTheme.typography.labelLarge)
+                                            Button(
+                                                onClick = { onPlayEpisode(item, resumeEp) },
+                                                shape = CircleShape,
+                                                colors = ButtonDefaults.buttonColors(
+                                                    containerColor = ZoetPrimary,
+                                                    contentColor = ZoetOnPrimary
+                                                ),
+                                                contentPadding = PaddingValues(horizontal = 20.dp, vertical = 10.dp),
+                                                modifier = Modifier.height(44.dp)
+                                            ) {
+                                                Icon(Icons.Default.PlayArrow, contentDescription = null, modifier = Modifier.size(20.dp))
+                                                Spacer(modifier = Modifier.width(6.dp))
+                                                Text(btnLabel, style = MaterialTheme.typography.labelLarge)
+                                            }
+                                            state.counterpart?.let { cp ->
+                                                val cpIsDubbed = cp.edition.equals("dubbed", ignoreCase = true) ||
+                                                    cp.audioLang.equals("ar", ignoreCase = true) ||
+                                                    cp.title.contains("مدبلج") || cp.title.contains("دبلجة")
+                                                Surface(
+                                                    color = Color(0xFF141414),
+                                                    shape = CircleShape,
+                                                    border = BorderStroke(1.dp, Color(0xFF5FA69B).copy(alpha = 0.55f)),
+                                                    modifier = Modifier
+                                                        .height(44.dp)
+                                                        .clip(CircleShape)
+                                                        .clickable { onSelectSimilar(cp) }
+                                                ) {
+                                                    Box(
+                                                        contentAlignment = Alignment.Center,
+                                                        modifier = Modifier.padding(horizontal = 14.dp)
+                                                    ) {
+                                                        Text(
+                                                            text = if (cpIsDubbed) "مدبلج" else "مترجم",
+                                                            style = MaterialTheme.typography.labelLarge.copy(textDirection = TextDirection.Rtl),
+                                                            color = Color(0xFFA8BFB8),
+                                                            maxLines = 1
+                                                        )
+                                                    }
+                                                }
+                                            }
                                         }
                                     }
                                 }

@@ -21,8 +21,8 @@ android {
         applicationId = "com.otium.zoet"
         minSdk = 24
         targetSdk = 35
-        versionCode = 46
-        versionName = "1.8.5"
+        versionCode = 47
+        versionName = "1.9.0"
 
         ndk {
             abiFilters += listOf("arm64-v8a", "armeabi-v7a")
